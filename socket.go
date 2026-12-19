@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -34,25 +35,29 @@ const (
 	closeTimeout = 250 * time.Millisecond
 )
 
-// Pane is where the program is running, for terminals that show it through a
-// multiplexer (§10).
-type Pane struct {
-	Mux     string `json:"mux,omitzero"`
-	Session string `json:"session,omitzero"`
-	ID      string `json:"pane,omitzero"`
+// Multiplexer is a pane that the program may be running in, for terminals that
+// show it through a multiplexer (§10).
+type Multiplexer struct {
+	// Kind is the multiplexer, such as "zellij" or "tmux".
+	Kind string `json:"kind"`
+	// Server is the session for zellij, and the server's socket for tmux.
+	Server string `json:"server"`
+	Pane   string `json:"pane"`
 }
 
-// PaneFromEnv finds the multiplexer pane the program is in, if any. tmux comes
-// first because inside tmux inside zellij both sets of variables are there,
-// and the reverse is rarer: there's no telling them apart.
-func PaneFromEnv(getenv func(string) string) Pane {
-	if tmux := getenv("TMUX"); tmux != "" {
-		return Pane{"tmux", tmux, getenv("TMUX_PANE")}
-	}
+// MultiplexersFromEnv finds every multiplexer the environment mentions. Which
+// of them is innermost, and whether any is left over from elsewhere, can't be
+// told from here, so that's for the terminal to work out.
+func MultiplexersFromEnv(getenv func(string) string) []Multiplexer {
+	var found []Multiplexer
 	if pane := getenv("ZELLIJ_PANE_ID"); pane != "" {
-		return Pane{"zellij", getenv("ZELLIJ_SESSION_NAME"), pane}
+		found = append(found, Multiplexer{"zellij", getenv("ZELLIJ_SESSION_NAME"), pane})
 	}
-	return Pane{}
+	if tmux := getenv("TMUX"); tmux != "" {
+		server, _, _ := strings.Cut(tmux, ",")
+		found = append(found, Multiplexer{"tmux", server, getenv("TMUX_PANE")})
+	}
+	return found
 }
 
 // SocketPaths lists where the terminal's socket may be, best first. A
@@ -82,7 +87,7 @@ func SocketPaths(getenv func(string) string) []string {
 type Socket struct {
 	name  string
 	paths []string
-	pane  Pane
+	mux   []Multiplexer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -95,15 +100,15 @@ type Socket struct {
 	written chan struct{}
 }
 
-// NewSocket makes a transport for the socket and pane the environment names.
+// NewSocket makes a transport for the socket and panes the environment names.
 func NewSocket(name string) *Socket {
-	return NewSocketAt(name, PaneFromEnv(os.Getenv), SocketPaths(os.Getenv)...)
+	return NewSocketAt(name, MultiplexersFromEnv(os.Getenv), SocketPaths(os.Getenv)...)
 }
 
-// NewSocketAt makes a transport for a particular pane and places to look.
-func NewSocketAt(name string, pane Pane, paths ...string) *Socket {
+// NewSocketAt makes a transport for particular panes and places to look.
+func NewSocketAt(name string, mux []Multiplexer, paths ...string) *Socket {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Socket{name: name, paths: paths, pane: pane, ctx: ctx, cancel: cancel}
+	return &Socket{name: name, paths: paths, mux: mux, ctx: ctx, cancel: cancel}
 }
 
 func (s *Socket) Start(events func(Event)) {
@@ -124,9 +129,14 @@ func (s *Socket) run(events func(Event), done chan struct{}) {
 	retry := minRetry
 	for {
 		for _, path := range s.paths {
-			if s.session(path, events) {
+			connected, accepted := s.session(path, events)
+			if accepted {
 				// A terminal that answered is worth coming straight back to.
 				retry = minRetry
+			}
+			if connected {
+				// The later paths are for when nothing is listening, not for
+				// when this terminal turns the program away.
 				break
 			}
 		}
@@ -139,29 +149,30 @@ func (s *Socket) run(events func(Event), done chan struct{}) {
 	}
 }
 
-// session is one connection, from start to finish. It reports whether the
-// terminal accepted the program: one that doesn't show its pane hangs up.
-func (s *Socket) session(path string, events func(Event)) bool {
+// session is one connection, from start to finish. It reports whether
+// anything was listening, and whether it accepted the program: a terminal that
+// doesn't show its pane hangs up.
+func (s *Socket) session(path string, events func(Event)) (connected, accepted bool) {
 	dialer := net.Dialer{Timeout: dialTimeout}
 	conn, err := dialer.DialContext(s.ctx, "unix", path)
 	if err != nil {
-		return false
+		return false, false
 	}
 	queue, written := make(chan []byte, queueLength), make(chan struct{})
 	hello, _ := encode(struct {
-		Type    string `json:"t"`
-		Version int    `json:"v"`
-		Name    string `json:"name"`
-		PID     int    `json:"pid"`
-		Pane
-	}{"hello", Version, s.name, os.Getpid(), s.pane})
+		Type    string        `json:"t"`
+		Version int           `json:"v"`
+		Name    string        `json:"name"`
+		PID     int           `json:"pid"`
+		Mux     []Multiplexer `json:"mux,omitempty"`
+	}{"hello", Version, s.name, os.Getpid(), s.mux})
 	queue <- append(hello, '\n')
 
 	s.mu.Lock()
 	if s.ctx.Err() != nil {
 		s.mu.Unlock()
 		conn.Close()
-		return false
+		return true, false
 	}
 	s.queue, s.conn, s.written = queue, conn, written
 	s.mu.Unlock()
@@ -180,7 +191,6 @@ func (s *Socket) session(path string, events func(Event)) bool {
 	}()
 
 	events(Event{Kind: EventConnected})
-	accepted := false
 	lines := bufio.NewScanner(conn)
 	lines.Buffer(nil, 1024*1024)
 	for lines.Scan() {
@@ -193,7 +203,7 @@ func (s *Socket) session(path string, events func(Event)) bool {
 	conn.Close()
 	<-written
 	events(Event{Kind: EventDisconnected})
-	return accepted
+	return true, accepted
 }
 
 // hangUp stops anything more being queued.

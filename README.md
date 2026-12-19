@@ -1,7 +1,7 @@
 # osc508-go
 
 The program side of [OSC 508](https://osc508.github.io), the Semantic Tree
-Protocol, for Go TUIs. It follows draft 0.3.1.
+Protocol, for Go TUIs. It follows draft 0.3.2.
 
 A program describes its interface as a tree of controls after each frame. The
 library gives them stable ids, sends only what changed, answers the terminal's

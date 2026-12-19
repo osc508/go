@@ -1,5 +1,5 @@
 // Package osc508 is the program side of OSC 508, the Semantic Tree Protocol
-// (draft 0.3.1). A program describes its interface as a tree of controls, and
+// (draft 0.3.2). A program describes its interface as a tree of controls, and
 // the terminal hands the tree to screen readers, agents and tests.
 //
 // Build a [Tree] of [Element] values after each frame and give it to
