@@ -1,0 +1,277 @@
+package osc508
+
+import "encoding/json"
+
+// Role says what an element is. Roles are ARIA's (§7.6).
+type Role string
+
+const (
+	RoleGeneric   Role = "generic"
+	RoleGroup     Role = "group"
+	RoleRegion    Role = "region"
+	RoleHeading   Role = "heading"
+	RoleParagraph Role = "paragraph"
+	RoleText      Role = "text"
+	RoleSeparator Role = "separator"
+	RoleToolbar   Role = "toolbar"
+	RoleDocument  Role = "document"
+	RoleLog       Role = "log"
+	RoleStatus    Role = "status"
+	RoleAlert     Role = "alert"
+	RoleTimer     Role = "timer"
+	RoleFigure    Role = "figure"
+	RoleImage     Role = "image"
+	RoleNote      Role = "note"
+	RoleCode      Role = "code"
+	RoleTerminal  Role = "terminal"
+
+	RoleButton      Role = "button"
+	RoleLink        Role = "link"
+	RoleCheckbox    Role = "checkbox"
+	RoleRadio       Role = "radio"
+	RoleRadioGroup  Role = "radiogroup"
+	RoleSwitch      Role = "switch"
+	RoleTextbox     Role = "textbox"
+	RoleSearchbox   Role = "searchbox"
+	RoleCombobox    Role = "combobox"
+	RoleSlider      Role = "slider"
+	RoleSpinButton  Role = "spinbutton"
+	RoleProgressBar Role = "progressbar"
+	RoleMeter       Role = "meter"
+	RoleScrollbar   Role = "scrollbar"
+
+	RoleList             Role = "list"
+	RoleListItem         Role = "listitem"
+	RoleListbox          Role = "listbox"
+	RoleOption           Role = "option"
+	RoleMenu             Role = "menu"
+	RoleMenuBar          Role = "menubar"
+	RoleMenuItem         Role = "menuitem"
+	RoleMenuItemCheckbox Role = "menuitemcheckbox"
+	RoleMenuItemRadio    Role = "menuitemradio"
+	RoleTabList          Role = "tablist"
+	RoleTab              Role = "tab"
+	RoleTabPanel         Role = "tabpanel"
+	RoleTree             Role = "tree"
+	RoleTreeItem         Role = "treeitem"
+	RoleTable            Role = "table"
+	RoleGrid             Role = "grid"
+	RoleRow              Role = "row"
+	RoleRowGroup         Role = "rowgroup"
+	RoleCell             Role = "cell"
+	RoleGridCell         Role = "gridcell"
+	RoleColumnHeader     Role = "columnheader"
+	RoleRowHeader        Role = "rowheader"
+
+	RoleDialog      Role = "dialog"
+	RoleAlertDialog Role = "alertdialog"
+	RoleTooltip     Role = "tooltip"
+)
+
+// State is a true or false that can also be left out, which is what the zero
+// value does. "Not selected" and "can't be selected" are different things.
+type State uint8
+
+const (
+	Unset State = iota
+	False
+	True
+	// Mixed is for Checked only.
+	Mixed
+)
+
+// StateOf converts a bool.
+func StateOf(b bool) State {
+	if b {
+		return True
+	}
+	return False
+}
+
+func (s State) MarshalJSON() ([]byte, error) {
+	switch s {
+	case True:
+		return []byte("true"), nil
+	case Mixed:
+		return []byte(`"mixed"`), nil
+	default:
+		return []byte("false"), nil
+	}
+}
+
+func (s *State) UnmarshalJSON(data []byte) error {
+	if string(data) == `"mixed"` {
+		*s = Mixed
+		return nil
+	}
+	var b bool
+	if err := json.Unmarshal(data, &b); err != nil {
+		return err
+	}
+	*s = StateOf(b)
+	return nil
+}
+
+// Live says how changes to an element are announced (§7.4).
+type Live string
+
+const (
+	LiveOff       Live = "off"
+	LivePolite    Live = "polite"
+	LiveAssertive Live = "assertive"
+)
+
+// CustomAction is an action of the program's own (§9.2). ID is 1 to 65535.
+type CustomAction struct {
+	ID    int    `json:"id"`
+	Label string `json:"label"`
+}
+
+// Selection is a caret, when both ends are equal, or a selection, counted in
+// code points into Value.
+type Selection struct {
+	Anchor int `json:"anchor"`
+	Focus  int `json:"focus"`
+}
+
+// Bounds is a rectangle of cells, relative to the program's region.
+type Bounds struct {
+	Col, Row, Cols, Rows int
+}
+
+func (b Bounds) MarshalJSON() ([]byte, error) {
+	return json.Marshal([4]int{b.Col, b.Row, b.Cols, b.Rows})
+}
+
+func (b *Bounds) UnmarshalJSON(data []byte) error {
+	var a [4]int
+	if err := json.Unmarshal(data, &a); err != nil {
+		return err
+	}
+	*b = Bounds{a[0], a[1], a[2], a[3]}
+	return nil
+}
+
+// Element is one control and what's inside it (§7.3). The zero value of a
+// field leaves it out.
+type Element struct {
+	// Key names the element, and has to be the same from one tree to the
+	// next for the terminal to see it as the same element. Use something that
+	// belongs to the thing shown, such as a file's path, rather than its row.
+	// Keys are unique in the whole tree; a repeated one gets a suffix. An
+	// element with no key is named after its parent and place in it.
+	Key string
+
+	Role        Role
+	Label       string
+	Value       string
+	Description string
+	Placeholder string
+	Lang        string
+
+	// Actions the element accepts. The terminal offers no others.
+	Actions       []ActionName
+	CustomActions []CustomAction
+
+	Selected State
+	Checked  State
+	Expanded State
+	Pressed  State
+
+	Busy            bool
+	Disabled        bool
+	Required        bool
+	Invalid         bool
+	Protected       bool
+	Multiline       bool
+	Multiselectable bool
+	ReadOnly        bool
+
+	Num, Min, Max, Step *float64
+
+	// Pos is 1-based. Size may be more than the elements present, for long
+	// lists that only include what's on screen.
+	Pos, Size  int
+	Level      int
+	Rows, Cols int
+	Row, Col   *int
+
+	Live      Live
+	Selection *Selection
+	Bounds    *Bounds
+
+	// Keys of other elements in the tree.
+	LabelledBy       []string
+	DescribedBy      []string
+	Controls         []string
+	ActiveDescendant string
+
+	Children []*Element
+}
+
+// Region is the part of the screen an inline program draws in: the last Rows
+// rows, ending at the cursor's (§7.5).
+type Region struct {
+	Rows int `json:"rows"`
+}
+
+// Presentation says what the tree does to the terminal's text (§12.3).
+type Presentation string
+
+const (
+	// Replace makes the tree stand in for the cells. The default.
+	Replace Presentation = "replace"
+	// Supplement adds the tree to the cells.
+	Supplement Presentation = "supplement"
+)
+
+// Tree is a program's whole interface, as it is on screen now.
+type Tree struct {
+	Root *Element
+	// Focus is the key of the element the user's attention is on. Empty, or
+	// missing from the tree, means the root.
+	Focus        string
+	Presentation Presentation
+	// Region is nil for fullscreen programs.
+	Region *Region
+}
+
+// ActionName is one of the standard actions (§9.1).
+type ActionName string
+
+const (
+	Click           ActionName = "click"
+	Focus           ActionName = "focus"
+	Expand          ActionName = "expand"
+	Collapse        ActionName = "collapse"
+	Increment       ActionName = "increment"
+	Decrement       ActionName = "decrement"
+	ScrollIntoView  ActionName = "scroll_into_view"
+	ScrollUp        ActionName = "scroll_up"
+	ScrollDown      ActionName = "scroll_down"
+	ShowContextMenu ActionName = "show_context_menu"
+	Dismiss         ActionName = "dismiss"
+	Custom          ActionName = "custom"
+	SetValue        ActionName = "set_value"
+	SetSelection    ActionName = "set_selection"
+)
+
+// numericActions are the actions in-band terminals send as numbers, from 1.
+var numericActions = [...]ActionName{
+	Click, Focus, Expand, Collapse, Increment, Decrement,
+	ScrollIntoView, ScrollUp, ScrollDown, ShowContextMenu, Dismiss, Custom,
+}
+
+// Action is something a consumer asked the program to do.
+type Action struct {
+	// Key is the key of the element to act on.
+	Key  string
+	Name ActionName
+	// CustomID is set for Custom.
+	CustomID int
+	// Value or Num is set for SetValue, depending on the element.
+	Value string
+	Num   *float64
+	// Selection is set for SetSelection.
+	Selection Selection
+}
