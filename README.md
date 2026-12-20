@@ -1,4 +1,4 @@
-# osc508-go
+# osc508 for Go
 
 The program side of [OSC 508](https://osc508.github.io), the Semantic Tree
 Protocol, for Go TUIs. It follows draft 0.3.2.
@@ -8,6 +8,12 @@ library gives them stable ids, sends only what changed, answers the terminal's
 requests for a whole tree, and passes back the actions that screen readers and
 agents ask for. It has no dependencies, and doesn't know about any TUI
 framework.
+
+The module is `github.com/osc508/go` and the package is `osc508`:
+
+```go
+import osc508 "github.com/osc508/go"
+```
 
 ```go
 client := osc508.New(osc508.NewSocket("myapp"), osc508.Options{
