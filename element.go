@@ -134,7 +134,9 @@ type Selection struct {
 	Focus  int `json:"focus"`
 }
 
-// Bounds is a rectangle of cells, relative to the program's region.
+// Bounds is a rectangle of cells, relative to the program's region: the whole
+// screen for a fullscreen program. Terminals use it to show what a screen reader
+// is reading, so give it to the focused element and to those that take actions.
 type Bounds struct {
 	Col, Row, Cols, Rows int
 }
@@ -209,10 +211,14 @@ type Element struct {
 	Children []*Element
 }
 
-// Region is the part of the screen an inline program draws in: the last Rows
-// rows, ending at the cursor's (§7.5).
+// Region is the part of the screen an inline program draws in: Rows rows, of
+// which the cursor is on row Cursor once a frame is drawn (§7.5). Bounds are
+// relative to the region's top row.
 type Region struct {
 	Rows int `json:"rows"`
+	// Cursor is 0-based. Nil means the last row, Rows - 1, which is where most
+	// inline programs leave it.
+	Cursor *int `json:"cursor,omitempty"`
 }
 
 // Presentation says what the tree does to the terminal's text (§12.3).

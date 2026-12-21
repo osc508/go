@@ -137,6 +137,28 @@ func TestUpdates(t *testing.T) {
 	}
 }
 
+func TestBoundsAndRegion(t *testing.T) {
+	c, f := connected(t, Options{Name: "x"})
+	tree := list("a", "a")
+	tree.Root.Children[0].Children[0].Bounds = &Bounds{2, 1, 10, 1}
+	zero := 0
+	tree.Region = &Region{Rows: 5, Cursor: &zero}
+	publish(t, c, tree)
+	if len(f.sent) != 2 || !strings.Contains(string(f.sent[1].JSON), `"region":{"rows":5,"cursor":0}`) ||
+		!strings.Contains(string(f.sent[1].JSON), `"bounds":[2,1,10,1]`) {
+		t.Fatalf("%s", f.sent[len(f.sent)-1].JSON)
+	}
+	f.take(t)
+
+	tree.Root.Children[0].Children[0].Bounds = &Bounds{2, 2, 10, 1}
+	tree.Region = &Region{Rows: 5}
+	publish(t, c, tree)
+	got := string(f.sent[0].JSON)
+	if !strings.Contains(got, `"region":{"rows":5}`) || !strings.Contains(got, `"bounds":[2,2,10,1]`) {
+		t.Fatalf("%s", got)
+	}
+}
+
 func TestOnlyFullUpdatesAfterRepeatedResyncs(t *testing.T) {
 	c, f := connected(t, Options{})
 	for i := range resyncsBeforeFull {
