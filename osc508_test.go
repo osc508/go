@@ -168,7 +168,14 @@ func TestOnlyFullUpdatesAfterRepeatedResyncs(t *testing.T) {
 		if got := f.take(t); got[1].Full {
 			t.Fatalf("full only, after %d resyncs", i)
 		}
-		f.events(Event{Kind: EventDemand})
+		f.events(Event{Kind: EventDemand}) // a consumer attaching doesn't count
+		publish(t, c, list("a", "a", "b", "c"))
+		if got := f.take(t); len(got) != 1 || !got[0].Full {
+			t.Fatalf("%+v", got)
+		}
+		publish(t, c, list("b", "a", "b", "c"))
+		f.take(t)
+		f.events(Event{Kind: EventDemand, Resync: true})
 	}
 	publish(t, c, list("a", "a", "b", "c"))
 	publish(t, c, list("b", "a", "b", "c"))
@@ -348,7 +355,7 @@ func (s *safeBuffer) take() string {
 func TestInBand(t *testing.T) {
 	value := base64.StdEncoding.EncodeToString([]byte(`{"value":"héj"}`))
 	input := "j\x1b[A\x1b[?2508;2$y\x1b[?62;c" +
-		"\x1b[?508;1;1;8;1024;10000;3y\x1b[?508;2y\x1b[<0;3;4M" +
+		"\x1b[?508;1;1;8;1024;10000;3y\x1b[?508;2;1y\x1b[<0;3;4M" +
 		"\x1b[?508;4;1;2;1y\x1b[?508;4;0;9;12;300y\x1b[?508;4;0;9;99y\x1b[?508;9y" +
 		"\x1b]508;t=action:node=6:do=set_value;" + value + "\x1b\\\x1b]11;rgb:0/0/0\x07\x1b[?508;3yk"
 	// However it's split.
@@ -379,6 +386,9 @@ func TestInBand(t *testing.T) {
 		}
 		if got[3].Node != 1<<16|2 || got[3].Action.Name != Click || got[4].Action.CustomID != 300 {
 			t.Fatalf("%+v", got)
+		}
+		if !got[2].Resync {
+			t.Fatal("not a resync")
 		}
 		if got[5].Node != 6 || got[5].Action.Value != "héj" {
 			t.Fatalf("%+v", got[5])

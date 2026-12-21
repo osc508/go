@@ -42,6 +42,9 @@ type Event struct {
 	// client knows which element a node is.
 	Node   uint32
 	Action Action
+	// Resync is set for an EventDemand sent because the terminal rejected an
+	// update, rather than because a consumer started wanting trees (§5).
+	Resync bool
 }
 
 type EventKind uint8

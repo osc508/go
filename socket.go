@@ -307,6 +307,7 @@ func parseLine(line []byte) (Event, bool) {
 		Message int        `json:"msg"`
 		Nodes   int        `json:"nodes"`
 		Flags   int        `json:"flags"`
+		Reason  int        `json:"reason"`
 		Node    uint32     `json:"node"`
 		Do      ActionName `json:"do"`
 		Data    actionData `json:"data"`
@@ -318,7 +319,7 @@ func parseLine(line []byte) (Event, bool) {
 	case "caps":
 		return Event{Kind: EventCapabilities, Capabilities: capabilities(in.Version, in.Chunk, in.Message, in.Nodes, in.Flags)}, true
 	case "demand":
-		return Event{Kind: EventDemand}, true
+		return Event{Kind: EventDemand, Resync: in.Reason == 1}, true
 	case "idle":
 		return Event{Kind: EventIdle}, true
 	case "action":

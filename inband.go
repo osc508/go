@@ -317,7 +317,7 @@ func (s sequence) event() (Event, bool) {
 	case p[0] == 1 && len(p) >= 6:
 		return Event{Kind: EventCapabilities, Capabilities: capabilities(p[1], p[2], p[3], p[4], p[5])}, true
 	case p[0] == 2:
-		return Event{Kind: EventDemand}, true
+		return Event{Kind: EventDemand, Resync: len(p) > 1 && p[1] == 1}, true
 	case p[0] == 3:
 		return Event{Kind: EventIdle}, true
 	case p[0] == 4 && len(p) >= 4 && p[1] <= 0xffff && p[2] <= 0xffff && p[3] >= 1 && p[3] <= len(numericActions):

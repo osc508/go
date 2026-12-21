@@ -250,7 +250,9 @@ func (c *Client) apply(e Event) (Action, bool) {
 		if c.suspended {
 			break
 		}
-		if c.wanted.Load() && c.sinceFull > 0 {
+		// Only a terminal that rejected an incremental update counts against
+		// them, not a consumer attaching (§8.4).
+		if e.Resync && c.wanted.Load() && c.sinceFull > 0 {
 			c.resyncs++
 		}
 		c.sent = nil
