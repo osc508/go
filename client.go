@@ -30,7 +30,7 @@ const resyncsBeforeFull = 3
 const drainTimeout = time.Second
 
 // drainer is a transport whose terminal can send things to the program's input
-// that the next reader of it mustn't get (§6.6). [InBand] and [Auto] are.
+// that the next reader of it mustn't get (§6.6). [InBand] is.
 type drainer interface {
 	Drain(timeout time.Duration)
 }

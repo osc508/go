@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -17,6 +18,10 @@ const (
 	modeActions     = 2509
 	modeTextActions = 2510
 )
+
+// ErrNotConnected means there's no terminal to send to: it hasn't said that it
+// supports the protocol.
+var ErrNotConnected = errors.New("osc508: not connected")
 
 // Query asks whether the terminal supports OSC 508 (§6.1).
 const Query = "\x1b[?2508$p"
@@ -39,6 +44,9 @@ type InBand struct {
 	// SkipFence leaves out the Device Attributes request after the query, for
 	// programs that send one themselves straight after Start.
 	SkipFence bool
+	// SkipDrain leaves draining to the program, for one that reads and drops
+	// the terminal's last messages itself when a session ends (§6.6).
+	SkipDrain bool
 
 	out io.Writer
 
@@ -144,17 +152,6 @@ func (b *InBand) Decided() <-chan struct{} {
 	return b.decided
 }
 
-// giveUp stops waiting for an answer, and reports whether there was none.
-func (b *InBand) giveUp() bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.state == inBandAsked {
-		b.state = inBandUnsupported
-		close(b.decided)
-	}
-	return b.state != inBandSupported
-}
-
 func (b *InBand) Send(m Message) error {
 	b.mu.Lock()
 	if b.state != inBandSupported {
@@ -180,6 +177,10 @@ func (b *InBand) Send(m Message) error {
 // waits for that answer instead.
 func (b *InBand) Drain(timeout time.Duration) {
 	b.mu.Lock()
+	if b.SkipDrain {
+		b.mu.Unlock()
+		return
+	}
 	var wait chan struct{}
 	switch b.state {
 	case inBandAsked:
@@ -453,4 +454,17 @@ func (s *scanner) add(b byte) {
 		return
 	}
 	s.body = append(s.body, b)
+}
+
+// actionData is what goes with an action that isn't just a name.
+type actionData struct {
+	ID     int      `json:"id"`
+	Value  string   `json:"value"`
+	Num    *float64 `json:"num"`
+	Anchor int      `json:"anchor"`
+	Focus  int      `json:"focus"`
+}
+
+func (d actionData) action(name ActionName) Action {
+	return Action{Name: name, CustomID: d.ID, Value: d.Value, Num: d.Num, Selection: Selection{d.Anchor, d.Focus}}
 }

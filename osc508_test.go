@@ -1,17 +1,12 @@
 package osc508
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
-	"os"
-	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -424,169 +419,6 @@ func FuzzFeed(f *testing.F) {
 		b.Feed([]byte("\x1b[?2508;1$y"))
 		b.Feed(input)
 	})
-}
-
-// terminal is a socket server that reads one connection at a time.
-type terminal struct {
-	net.Listener
-	path string
-}
-
-func listen(t *testing.T) terminal {
-	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "osc508") // socket paths are short
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	path := filepath.Join(dir, "s")
-	l, err := net.Listen("unix", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { l.Close() })
-	return terminal{l, path}
-}
-
-type conn struct {
-	net.Conn
-	lines *bufio.Scanner
-}
-
-func (l terminal) accept(t *testing.T) conn {
-	t.Helper()
-	_ = l.Listener.(*net.UnixListener).SetDeadline(time.Now().Add(10 * time.Second))
-	c, err := l.Accept()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	lines := bufio.NewScanner(c)
-	lines.Buffer(nil, 1<<21)
-	return conn{c, lines}
-}
-
-func (c conn) read(t *testing.T) map[string]any {
-	t.Helper()
-	if !c.lines.Scan() {
-		t.Fatal("hung up", c.lines.Err())
-	}
-	var line map[string]any
-	if err := json.Unmarshal(c.lines.Bytes(), &line); err != nil {
-		t.Fatal(err)
-	}
-	return line
-}
-
-func TestSocket(t *testing.T) {
-	l := listen(t)
-	actions := make(chan Action, 1)
-	var client *Client
-	client = New(NewSocketAt("app", []Multiplexer{{"zellij", "work", "3"}, {"tmux", "/t", "%1"}}, filepath.Join(filepath.Dir(l.path), "missing"), l.path), Options{
-		Name:     "app",
-		OnDemand: func() { _ = client.Publish(list("a", "a")) },
-		OnAction: func(a Action) { actions <- a },
-	})
-	client.Start()
-	defer client.Close()
-
-	for range 2 { // and again after the terminal restarts
-		c := l.accept(t)
-		hello := c.read(t)
-		if hello["t"] != "hello" || fmt.Sprint(hello["mux"]) != "[map[kind:zellij pane:3 server:work] map[kind:tmux pane:%1 server:/t]]" || hello["v"] != 1.0 {
-			t.Fatalf("%v", hello)
-		}
-		if enable := c.read(t); enable["t"] != "enable" || enable["trees"] != true || enable["text_actions"] != true {
-			t.Fatalf("%v", enable)
-		}
-		fmt.Fprintln(c, `{"t":"caps","v":1,"chunk":4,"msg":1024,"nodes":10000,"flags":3}`)
-		fmt.Fprintln(c, `{"t":"from-the-future"}`)
-		fmt.Fprintln(c, `{"t":"demand"}`)
-		update := c.read(t)
-		if update["t"] != "update" || update["full"] != true {
-			t.Fatalf("%v", update)
-		}
-		fmt.Fprintf(c, `{"t":"action","node":%v,"do":"click"}`+"\n", update["focus"])
-		if a := <-actions; a.Key != "a" || a.Name != Click {
-			t.Fatalf("%+v", a)
-		}
-		c.Close()
-	}
-}
-
-func TestSocketCloseSaysGoodbye(t *testing.T) {
-	l := listen(t)
-	client := New(NewSocketAt("app", nil, l.path), Options{})
-	client.Start()
-	c := l.accept(t)
-	if hello := c.read(t); hello["mux"] != nil {
-		t.Fatalf("%v", hello)
-	}
-	c.read(t)
-	client.Close()
-	if line := c.read(t); line["t"] != "disable" {
-		t.Fatalf("%v", line)
-	}
-	if c.lines.Scan() {
-		t.Fatal("still there")
-	}
-}
-
-func TestAuto(t *testing.T) {
-	l := listen(t)
-	var out safeBuffer
-	inBand := NewInBand(&out)
-	client := New(NewAuto(inBand, NewSocketAt("app", nil, l.path)), Options{})
-	client.Start()
-	defer client.Close()
-	inBand.Feed([]byte("\x1b[?62;c"))
-	if hello := l.accept(t).read(t); hello["t"] != "hello" {
-		t.Fatalf("%v", hello)
-	}
-
-	inBand = NewInBand(&out)
-	client = New(NewAuto(inBand, NewSocketAt("app", nil, l.path)), Options{})
-	client.Start()
-	out.take()
-	inBand.Feed([]byte("\x1b[?2508;2$y\x1b[?62;c"))
-	if s := out.take(); s != "\x1b[?2508h" {
-		t.Fatalf("%q", s)
-	}
-	client.Close()
-	if s := out.take(); s != "\x1b[?2508l\x1b[c" {
-		t.Fatalf("%q", s)
-	}
-}
-
-func TestSocketStaysWithATerminalThatHangsUp(t *testing.T) {
-	first, second := listen(t), listen(t)
-	client := New(NewSocketAt("app", nil, first.path, second.path), Options{})
-	client.Start()
-	defer client.Close()
-	first.accept(t).Close()
-	first.accept(t).Close()
-	_ = second.Listener.(*net.UnixListener).SetDeadline(time.Now().Add(50 * time.Millisecond))
-	if _, err := second.Accept(); err == nil {
-		t.Fatal("went on to the next terminal")
-	}
-}
-
-func TestMultiplexersAndPaths(t *testing.T) {
-	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
-	zellij := env(map[string]string{"ZELLIJ_PANE_ID": "4", "ZELLIJ_SESSION_NAME": "s", "OSC508_SOCKET": "/x", "HOME": "/h", "XDG_RUNTIME_DIR": "/r"})
-	if got := MultiplexersFromEnv(zellij); !slices.Equal(got, []Multiplexer{{"zellij", "s", "4"}}) {
-		t.Fatalf("%+v", got)
-	}
-	both := env(map[string]string{"ZELLIJ_PANE_ID": "4", "ZELLIJ_SESSION_NAME": "s", "TMUX": "/tmp/tmux-501/default,123,0", "TMUX_PANE": "%3"})
-	if got := MultiplexersFromEnv(both); !slices.Equal(got, []Multiplexer{{"zellij", "s", "4"}, {"tmux", "/tmp/tmux-501/default", "%3"}}) {
-		t.Fatalf("%+v", got)
-	}
-	if got := MultiplexersFromEnv(env(nil)); len(got) != 0 {
-		t.Fatalf("%+v", got)
-	}
-	if got := SocketPaths(zellij); len(got) != 2 || got[0] != "/x" {
-		t.Fatalf("%v", got)
-	}
 }
 
 func TestDrain(t *testing.T) {

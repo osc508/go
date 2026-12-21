@@ -1,7 +1,7 @@
 # osc508 for Go
 
 The program side of [OSC 508](https://osc508.github.io), the Semantic Tree
-Protocol, for Go TUIs. It follows draft 0.3.2.
+Protocol, for Go TUIs. It follows draft 0.3.8.
 
 A program describes its interface as a tree of controls after each frame. The
 library gives them stable ids, sends only what changed, answers the terminal's
@@ -16,7 +16,8 @@ import osc508 "github.com/osc508/go"
 ```
 
 ```go
-client := osc508.New(osc508.NewSocket("myapp"), osc508.Options{
+inBand := osc508.NewInBand(tty) // give it whole writes, and Feed it the input
+client := osc508.New(inBand, osc508.Options{
 	Name:     "myapp",
 	OnDemand: func() { app.Post(app.Redraw) },
 	OnAction: func(a osc508.Action) { app.Post(func() { app.Act(a) }) },
@@ -40,17 +41,16 @@ if client.Wanted() {
 }
 ```
 
-## Transports
+## The terminal
 
-- `Socket` uses the local socket in `OSC508_SOCKET`, or the platform's
-  well-known path. Use it under zellij and tmux, which drop the escape
-  sequences. It reconnects when the terminal restarts.
-- `InBand` uses escape sequences on the terminal itself. Give it a writer that
-  keeps each write whole, and pass what the program reads to `Feed`.
-- `Auto` asks the terminal, and falls back to the socket.
+Everything travels in-band, as escape sequences on the terminal itself.
+`InBand` writes them: give it a writer that keeps each write whole, and pass
+what the program reads from the terminal to `Feed`. Set `TextActions` if the
+program's input parser skips OSC sequences it doesn't know.
 
 Call `Suspend` before handing the terminal to another program and `Resume`
-afterwards.
+afterwards. `Suspend` and `Close` wait up to a second for the terminal's last
+messages, so keep feeding the input until they return.
 
 ## Tests
 

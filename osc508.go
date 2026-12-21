@@ -1,12 +1,13 @@
 // Package osc508 is the program side of OSC 508, the Semantic Tree Protocol
-// (draft 0.3.2). A program describes its interface as a tree of controls, and
+// (draft 0.3.8). A program describes its interface as a tree of controls, and
 // the terminal hands the tree to screen readers, agents and tests.
 //
 // Build a [Tree] of [Element] values after each frame and give it to
 // [Client.Publish]. The client assigns node ids, sends only what changed, and
 // resynchronises when the terminal asks:
 //
-//	client := osc508.New(osc508.NewSocket("myapp"), osc508.Options{
+//	inBand := osc508.NewInBand(tty) // and pass what the program reads to inBand.Feed
+//	client := osc508.New(inBand, osc508.Options{
 //		Name:     "myapp",
 //		OnDemand: app.Redraw,
 //		OnAction: func(a osc508.Action) { app.Post(a) },
@@ -19,10 +20,9 @@
 //		client.Publish(buildTree())
 //	}
 //
-// Trees travel over a [Transport]: [InBand] uses escape sequences on the
-// terminal itself, [Socket] uses a local socket for multiplexers that drop
-// them, and [Auto] picks whichever works. The core knows nothing about
-// either, or about any TUI framework.
+// Messages travel in-band, as escape sequences on the terminal itself, through
+// [InBand]. The client only knows the [Transport] interface, so tests can
+// stand in for the terminal, and it knows nothing about any TUI framework.
 //
 // Nothing here logs what a tree says.
 package osc508
@@ -57,7 +57,6 @@ const (
 	FlagActions     = 1
 	FlagTextActions = 2
 	FlagBounds      = 4
-	FlagSocket      = 8
 )
 
 // minimumCapabilities is what every terminal has to accept.
