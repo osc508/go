@@ -543,7 +543,7 @@ func TestAuto(t *testing.T) {
 		t.Fatalf("%q", s)
 	}
 	client.Close()
-	if s := out.take(); s != "\x1b[?2508l" {
+	if s := out.take(); s != "\x1b[?2508l\x1b[c" {
 		t.Fatalf("%q", s)
 	}
 }
@@ -577,4 +577,45 @@ func TestMultiplexersAndPaths(t *testing.T) {
 	if got := SocketPaths(zellij); len(got) != 2 || got[0] != "/x" {
 		t.Fatalf("%v", got)
 	}
+}
+
+func TestDrain(t *testing.T) {
+	var out safeBuffer
+	b := NewInBand(&out)
+	c := New(b, Options{Name: "t"})
+	c.Start()
+	b.Feed([]byte("\x1b[?2508;2$y\x1b[?62;c"))
+	out.take()
+	done := make(chan struct{})
+	go func() {
+		c.Close()
+		close(done)
+	}()
+	deadline := time.Now().Add(time.Second)
+	for !strings.Contains(out.String(), "\x1b[c") {
+		if time.Now().After(deadline) {
+			t.Fatal("no fence")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if s := out.take(); s != "\x1b[?2508l\x1b[c" {
+		t.Fatalf("%q", s)
+	}
+	select {
+	case <-done:
+		t.Fatal("closed before the fence was answered")
+	case <-time.After(20 * time.Millisecond):
+	}
+	b.Feed([]byte("\x1b[?508;2y\x1b[?62;c"))
+	select {
+	case <-done:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("still draining")
+	}
+}
+
+func (s *safeBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }

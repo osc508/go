@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // Options for a [Client]. Only Name is needed.
@@ -23,6 +24,16 @@ type Options struct {
 // resyncsBeforeFull is how many times the terminal can lose its place among
 // incremental updates before the rest of the session is full ones (§8.4).
 const resyncsBeforeFull = 3
+
+// drainTimeout is how long to wait for the terminal to answer the fence sent
+// when a session ends (§6.6).
+const drainTimeout = time.Second
+
+// drainer is a transport whose terminal can send things to the program's input
+// that the next reader of it mustn't get (§6.6). [InBand] and [Auto] are.
+type drainer interface {
+	Drain(timeout time.Duration)
+}
 
 // Client is a program's side of a session. Its methods can be called from any
 // goroutine, and none of them wait for the terminal.
@@ -133,11 +144,13 @@ func (c *Client) Announce(text string, live Live) error {
 }
 
 // Suspend ends the session before the program hands the terminal to another,
-// such as an editor, or stops itself (§6.4).
+// such as an editor, or stops itself (§6.4). It returns once the terminal has
+// sent its last messages for the session, or after a second, so keep passing
+// input to [InBand.Feed] until it does (§6.6).
 func (c *Client) Suspend() {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.suspended {
+	if c.suspended || c.closed {
+		c.mu.Unlock()
 		return
 	}
 	c.suspended = true
@@ -145,6 +158,8 @@ func (c *Client) Suspend() {
 		_ = c.transport.Send(Message{Kind: MessageDisable})
 	}
 	c.reset()
+	c.mu.Unlock()
+	c.drain()
 }
 
 // Resume starts a session again after Suspend.
@@ -160,7 +175,9 @@ func (c *Client) Resume() {
 	}
 }
 
-// Close ends the session.
+// Close ends the session. Like [Client.Suspend], it waits up to a second for
+// the terminal's last messages, so keep passing input to [InBand.Feed] until it
+// returns (§6.6).
 func (c *Client) Close() error {
 	c.mu.Lock()
 	if c.closed {
@@ -168,12 +185,24 @@ func (c *Client) Close() error {
 		return nil
 	}
 	c.closed = true
-	if c.connected && !c.suspended {
+	suspended := c.suspended
+	if c.connected && !suspended {
 		_ = c.transport.Send(Message{Kind: MessageDisable})
 	}
 	c.reset()
 	c.mu.Unlock()
+	if !suspended {
+		c.drain()
+	}
 	return c.transport.Close()
+}
+
+// drain reads and drops what the terminal sent for the session that has just
+// ended. Not locked: what it waits for comes back through the client's events.
+func (c *Client) drain() {
+	if d, ok := c.transport.(drainer); ok {
+		d.Drain(drainTimeout)
+	}
 }
 
 // reset forgets the session, because the terminal has too.

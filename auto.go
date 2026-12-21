@@ -63,6 +63,12 @@ func (a *Auto) Send(m Message) error {
 	return chosen.Send(m)
 }
 
+// Drain waits for the terminal's last messages, if the terminal was asked
+// anything in-band (§6.6). See [InBand.Drain].
+func (a *Auto) Drain(timeout time.Duration) {
+	a.inBand.Drain(timeout)
+}
+
 func (a *Auto) Close() error {
 	a.mu.Lock()
 	a.closed = true

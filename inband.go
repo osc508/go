@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -49,6 +50,8 @@ type InBand struct {
 	group   int
 	// decided is closed once the terminal has answered, or failed to.
 	decided chan struct{}
+	// draining is closed when the terminal answers the fence that Drain sent.
+	draining chan struct{}
 }
 
 type inBandState uint8
@@ -101,6 +104,11 @@ func (b *InBand) Feed(input []byte) {
 }
 
 func (b *InBand) receive(seq sequence) (Event, bool) {
+	if b.draining != nil && seq.isDeviceAttributes() {
+		close(b.draining)
+		b.draining = nil
+		return Event{}, false
+	}
 	if b.state == inBandAsked {
 		switch status, ok := seq.mode(modeTrees); {
 		case ok && (status == 1 || status == 2):
@@ -162,6 +170,43 @@ func (b *InBand) Send(m Message) error {
 	// Not locked: the terminal's answer can come back through Feed first.
 	_, err = b.out.Write(data)
 	return err
+}
+
+// Drain waits until the terminal has sent everything it's going to send for
+// the session, so that none of it reaches whatever reads the terminal next
+// (§6.6). Call it after disabling, and keep passing input to Feed meanwhile:
+// it sends a Device Attributes request, and returns when Feed has seen the
+// answer, or after timeout. If the support query hasn't been answered yet, it
+// waits for that answer instead.
+func (b *InBand) Drain(timeout time.Duration) {
+	b.mu.Lock()
+	var wait chan struct{}
+	switch b.state {
+	case inBandAsked:
+		wait = b.decided
+		b.mu.Unlock()
+	case inBandSupported:
+		wait = make(chan struct{})
+		b.draining = wait
+		b.mu.Unlock()
+		defer func() {
+			b.mu.Lock()
+			if b.draining == wait {
+				b.draining = nil
+			}
+			b.mu.Unlock()
+		}()
+		if _, err := io.WriteString(b.out, fence); err != nil {
+			return
+		}
+	default:
+		b.mu.Unlock()
+		return
+	}
+	select {
+	case <-wait:
+	case <-time.After(timeout):
+	}
 }
 
 func (b *InBand) Close() error {
