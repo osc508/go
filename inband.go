@@ -209,17 +209,21 @@ func (m Message) sequences(group, chunk int, textActions bool) ([]byte, error) {
 		wrap(&out, params, payload)
 		return out.Bytes(), nil
 	}
+	// Every chunk carries the group id i and its index n, counting from 0 (§3.3).
 	params += ":i=" + strconv.Itoa(group)
-	room := chunk - frame - len(params) - len(":m=1")
+	room := chunk - frame - len(params) - len(":n=4294967295:m=1")
 	if room <= 0 {
 		return nil, ErrTooLarge
 	}
-	for len(payload) > room {
-		wrap(&out, params+":m=1", payload[:room])
+	for n := 0; ; n++ {
+		indexed := params + ":n=" + strconv.Itoa(n)
+		if len(payload) <= room {
+			wrap(&out, indexed, payload)
+			return out.Bytes(), nil
+		}
+		wrap(&out, indexed+":m=1", payload[:room])
 		payload = payload[room:]
 	}
-	wrap(&out, params, payload)
-	return out.Bytes(), nil
 }
 
 // sequence is a CSI or OSC sequence from the terminal.

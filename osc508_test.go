@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -304,7 +305,7 @@ func TestChunks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(`^t=update:f=1:i=7(:m=1)?$`)
+	re := regexp.MustCompile(`^t=update:f=1:i=7:n=(\d+)(:m=1)?$`)
 	var joined string
 	parts := bytes.SplitAfter(out, []byte("\x1b\\"))
 	parts = parts[:len(parts)-1]
@@ -313,7 +314,8 @@ func TestChunks(t *testing.T) {
 			t.Fatalf("chunk of %d bytes", len(part))
 		}
 		params, data, _ := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(string(part), "\x1b]508;"), "\x1b\\"), ";")
-		if !re.MatchString(params) || strings.HasSuffix(params, "m=1") != (i < len(parts)-1) {
+		m := re.FindStringSubmatch(params)
+		if m == nil || m[1] != strconv.Itoa(i) || strings.HasSuffix(params, "m=1") != (i < len(parts)-1) {
 			t.Fatalf("chunk %d: %s", i, params)
 		}
 		joined += data
