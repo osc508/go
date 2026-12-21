@@ -221,7 +221,7 @@ type Region struct {
 	Cursor *int `json:"cursor,omitempty"`
 }
 
-// Presentation says what the tree does to the terminal's text (§12.3).
+// Presentation says what the tree does to the terminal's text (§11.3).
 type Presentation string
 
 const (

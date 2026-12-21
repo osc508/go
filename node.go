@@ -242,8 +242,8 @@ func (c *compiler) forget(current *compiled) {
 	}
 }
 
-// wire copies an element, making it fit the limits (§14) and the rules on
-// text (§13.1). Text that's too long is cut rather than refused.
+// wire copies an element, making it fit the limits (§13) and the rules on
+// text (§12.1). Text that's too long is cut rather than refused.
 func wire(e *Element) node {
 	n := node{
 		Role:        e.Role,
@@ -280,7 +280,7 @@ func wire(e *Element) node {
 		}
 	}
 	if e.Protected {
-		return n // never its value, nor how long it is (§13.3)
+		return n // never its value, nor how long it is (§12.3)
 	}
 	lines := e.Multiline || n.Role == RoleDocument || n.Role == RoleCode || n.Role == RoleLog
 	n.Value = clean(e.Value, maxValue, lines)

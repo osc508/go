@@ -30,7 +30,7 @@ package osc508
 // Version is the protocol version this package speaks.
 const Version = 1
 
-// Limits that hold whatever the terminal advertises (§14).
+// Limits that hold whatever the terminal advertises (§13).
 const (
 	maxDepth         = 64
 	maxChildren      = 2000
