@@ -1,0 +1,11 @@
+/* What doc2go writes, on top of the site's own stylesheet. */
+.doc { padding-block: 2rem 4rem; }
+.doc h2 { font-size: 1.6rem; margin-top: 3rem; }
+.doc h3 { font-size: 1.25rem; margin-top: 2.2rem; }
+.doc h4 { font-size: 1.08rem; margin-top: 1.8rem; }
+.doc > pre, .doc > details { max-width: none; }
+.doc pre { white-space: pre-wrap; tab-size: 4; }
+.doc details { margin-top: 1.1rem; }
+.doc summary { cursor: pointer; }
+.doc details > pre { margin-top: .6rem; }
+.version { color: var(--dim); }

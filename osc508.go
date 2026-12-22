@@ -7,25 +7,54 @@
 // [Client.Publish]. The client assigns node ids, sends only what changed, and
 // resynchronises when the terminal asks:
 //
-//	inBand := osc508.NewInBand(tty) // and pass what the program reads to inBand.Feed
+//	inBand := osc508.NewInBand(tty) // give it whole writes, and Feed it the input
 //	client := osc508.New(inBand, osc508.Options{
 //		Name:     "myapp",
-//		OnDemand: app.Redraw,
-//		OnAction: func(a osc508.Action) { app.Post(a) },
+//		OnDemand: func() { app.Post(app.Redraw) },
+//		OnAction: func(a osc508.Action) { app.Post(func() { app.Act(a) }) },
 //	})
 //	client.Start()
 //	defer client.Close()
 //
-//	// After each frame:
+//	// After each frame, on the program's own goroutine:
 //	if client.Wanted() {
-//		client.Publish(buildTree())
+//		client.Publish(osc508.Tree{
+//			Root: &osc508.Element{
+//				Key: "files", Role: osc508.RoleListbox, Label: "Files",
+//				Children: []*osc508.Element{{
+//					Key: "file:main.go", Role: osc508.RoleOption, Label: "main.go, modified",
+//					Selected: osc508.True, Pos: 1, Size: 1,
+//					Actions: []osc508.ActionName{osc508.Click},
+//				}},
+//			},
+//			Focus: "file:main.go",
+//		})
 //	}
 //
-// Messages travel in-band, as escape sequences on the terminal itself, through
-// [InBand]. The client only knows the [Transport] interface, so tests can
-// stand in for the terminal, and it knows nothing about any TUI framework.
+// Add the module with:
 //
-// Nothing here logs what a tree says.
+//	go get github.com/osc508/go
+//
+// The protocol is a draft, so expect breaking changes in 0.x releases.
+//
+// # Hearing the terminal
+//
+// Everything travels in-band, as escape sequences on the terminal itself.
+// [InBand] writes them: give it a writer that keeps each write whole, and pass
+// what the program reads from the terminal to [InBand.Feed]. Set
+// [InBand.TextActions] if the program's input parser skips OSC sequences it
+// doesn't know. The client only knows the [Transport] interface, so tests can
+// stand in for the terminal.
+//
+// # Suspending and exiting
+//
+// Call [Client.Suspend] before handing the terminal to another program, such as
+// an editor, and [Client.Resume] afterwards. Call [Client.Close] before exiting.
+// Suspend and Close wait up to a second for the terminal's last messages, so
+// keep feeding the input until they return.
+//
+// The package knows nothing about any TUI framework, and nothing here logs what
+// a tree says.
 package osc508
 
 // Version is the protocol version this package speaks.

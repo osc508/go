@@ -16,6 +16,8 @@ The module is `github.com/osc508/go` and the package is `osc508`:
 go get github.com/osc508/go
 ```
 
+The [API documentation](https://osc508.github.io/go/) covers every type.
+
 ```go
 import osc508 "github.com/osc508/go"
 ```
@@ -48,12 +50,14 @@ if client.Wanted() {
 
 The protocol is a draft, so expect breaking changes in 0.x releases.
 
-## The terminal
+## Hearing the terminal
 
 Everything travels in-band, as escape sequences on the terminal itself.
 `InBand` writes them: give it a writer that keeps each write whole, and pass
 what the program reads from the terminal to `Feed`. Set `TextActions` if the
 program's input parser skips OSC sequences it doesn't know.
+
+## Suspending and exiting
 
 Call `Suspend` before handing the terminal to another program and `Resume`
 afterwards. `Suspend` and `Close` wait up to a second for the terminal's last
