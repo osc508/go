@@ -44,7 +44,7 @@
 //
 //	go get github.com/osc508/go
 //
-// It follows draft 0.3.12 of the spec, https://osc508.github.io/spec/. The
+// It follows draft 0.3.13 of the spec, https://osc508.github.io/spec/. The
 // protocol is a draft, so expect breaking changes in 0.x releases.
 //
 // # Handling input
