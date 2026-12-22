@@ -1,6 +1,7 @@
 // Package osc508 is the program side of OSC 508, the Semantic Tree Protocol
-// (draft 0.3.8). A program describes its interface as a tree of controls, and
-// the terminal hands the tree to screen readers, agents and tests.
+// draft 0.3.12 (https://osc508.github.io/spec/). A program describes its
+// interface as a tree of controls, and the terminal hands the tree to screen
+// readers, agents and tests.
 //
 // Build a [Tree] of [Element] values after each frame and give it to
 // [Client.Publish]. The client assigns node ids, sends only what changed, and

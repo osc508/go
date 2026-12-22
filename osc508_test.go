@@ -411,6 +411,21 @@ func TestInBandUnsupported(t *testing.T) {
 	}
 }
 
+func TestInBandAlreadyAsked(t *testing.T) {
+	var out safeBuffer
+	var got []Event
+	b := NewInBand(&out)
+	b.SkipQuery = true
+	b.Start(func(e Event) { got = append(got, e) })
+	if len(got) != 1 || got[0].Kind != EventConnected || !b.Supported() {
+		t.Fatalf("%+v", got)
+	}
+	if s := out.take(); s != "" {
+		t.Fatalf("asked again: %q", s)
+	}
+	<-b.Decided()
+}
+
 func FuzzFeed(f *testing.F) {
 	f.Add([]byte("\x1b[?508;4;1;2;1y\x1b]508;t=action:node=6:do=set_value;e30\x1b\\"))
 	f.Fuzz(func(t *testing.T, input []byte) {

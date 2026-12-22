@@ -41,6 +41,10 @@ type InBand struct {
 	// TextActions says the program's input parser skips OSC sequences it
 	// doesn't know. If not, text actions aren't asked for.
 	TextActions bool
+	// SkipQuery says that the program has asked whether the terminal supports
+	// the protocol itself, and been told that it does. Start then connects
+	// without asking again.
+	SkipQuery bool
 	// SkipFence leaves out the Device Attributes request after the query, for
 	// programs that send one themselves straight after Start.
 	SkipFence bool
@@ -78,14 +82,23 @@ func NewInBand(out io.Writer) *InBand {
 	return &InBand{out: out, chunk: minimumCapabilities().Chunk, decided: make(chan struct{})}
 }
 
-// Start asks the terminal whether it supports the protocol.
+// Start asks the terminal whether it supports the protocol, unless SkipQuery is
+// set.
 func (b *InBand) Start(events func(Event)) {
 	b.mu.Lock()
 	if b.state != inBandIdle {
 		b.mu.Unlock()
 		return
 	}
-	b.events, b.state = events, inBandAsked
+	b.events = events
+	if b.SkipQuery {
+		b.state = inBandSupported
+		close(b.decided)
+		b.mu.Unlock()
+		events(Event{Kind: EventConnected})
+		return
+	}
+	b.state = inBandAsked
 	query := Query
 	if !b.SkipFence {
 		query += fence
