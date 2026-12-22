@@ -2,8 +2,9 @@
 //
 // OSC 508 is a draft escape sequence protocol that lets a terminal program
 // describe its interface using semantics similar to ARIA alongside each frame
-// it draws. OSC 508 support enables screen readers and AI agents to work with
-// lists, text fields and buttons instead of a grid of characters.
+// it draws. OSC 508 support gives assistive technology such as screen readers
+// access to a semantic tree representation of the UI instead of a grid of
+// characters.
 //
 // After each frame, build a [Tree] that describes what's on screen and give it
 // to [Client.Publish]. The client sends the terminal only what changed, sends
