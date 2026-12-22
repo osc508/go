@@ -131,6 +131,9 @@ func (s sequence) event() (event, bool) {
 	}
 	var p []int
 	for _, field := range strings.Split(body, ";") {
+		if field == "" {
+			field = "0" // an empty parameter is 0
+		}
 		n, err := strconv.ParseUint(field, 10, 31)
 		if err != nil {
 			return event{}, false
@@ -146,8 +149,11 @@ func (s sequence) event() (event, bool) {
 		return event{kind: eventIdle}, true
 	case p[0] == 4 && len(p) >= 4 && p[1] <= 0xffff && p[2] <= 0xffff && p[3] >= 1 && p[3] <= len(numericActions):
 		e := event{kind: eventAction, node: uint32(p[1])<<16 | uint32(p[2]), action: Action{Name: numericActions[p[3]-1]}}
+		if e.node == 0 {
+			return event{}, false
+		}
 		if e.action.Name == ActionCustom {
-			if len(p) < 5 {
+			if len(p) < 5 || p[4] == 0 {
 				return event{}, false
 			}
 			e.action.CustomID = p[4]

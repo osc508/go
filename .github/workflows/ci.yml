@@ -24,3 +24,9 @@ jobs:
           cache: false
       - run: go vet ./...
       - run: go test -race ./...
+  # The copy of the spec's shared examples has to be the current one.
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: curl -fsSL https://raw.githubusercontent.com/osc508/spec/main/tests/replies.json | diff - testdata/replies.json
