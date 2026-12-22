@@ -180,8 +180,12 @@ type Element struct {
 	// its parent and place in it, and so is one whose key is already taken.
 	Key string
 
-	Role        Role
-	Label       string
+	Role  Role
+	Label string
+	// Value is the element's text. An empty one is sent only for a textbox, a
+	// searchbox, and an element with a Selection or with ActionSetValue and no
+	// Num. A combobox that the user types in needs one of those, or the terminal
+	// takes it for one that only opens a menu.
 	Value       string
 	Description string
 	Placeholder string

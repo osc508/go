@@ -330,6 +330,12 @@ func TestText(t *testing.T) {
 	if n := wire(&Element{Role: RoleTextbox}); n.Value == nil || *n.Value != "" {
 		t.Fatal("an empty field has no value")
 	}
+	if n := wire(&Element{Role: RoleCombobox}); n.Value != nil {
+		t.Fatal("a combobox that opens a menu has a value")
+	}
+	if n := wire(&Element{Role: RoleCombobox, Selection: &Selection{}}); n.Value == nil || *n.Value != "" {
+		t.Fatal("an empty combobox with a caret has no value")
+	}
 	if n := wire(&Element{Role: RoleButton}); n.Value != nil {
 		t.Fatal("a button has a value")
 	}

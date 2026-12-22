@@ -314,10 +314,11 @@ func (e *Element) hasLines() bool {
 }
 
 // isField reports whether an empty value means that a field is empty, rather
-// than that the element has no value.
+// than that the element has no value. A combobox needs a caret or set_value to
+// count, because one that only opens a menu isn't a text field (§7.10).
 func (e *Element) isField() bool {
 	switch e.Role {
-	case RoleTextbox, RoleSearchbox, RoleCombobox:
+	case RoleTextbox, RoleSearchbox:
 		return true
 	}
 	return e.Selection != nil || slices.Contains(e.Actions, ActionSetValue) && e.Num == nil
