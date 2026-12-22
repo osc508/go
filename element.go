@@ -177,7 +177,7 @@ type Element struct {
 	// next for the terminal to see it as the same element. Use something that
 	// belongs to the thing shown, such as a file's path, rather than its row.
 	// Keys are unique in the whole tree. An element with no key is named after
-	// its parent and place in it.
+	// its parent and place in it, and so is one whose key is already taken.
 	Key string
 
 	Role        Role
@@ -291,7 +291,9 @@ type Action struct {
 	Name ActionName
 	// CustomID is set for ActionCustom.
 	CustomID int
-	// Value or Num is set for ActionSetValue, depending on the element.
+	// Value or Num is set for ActionSetValue, depending on the element. Value has
+	// no control characters, except for line breaks and tabs if the element is
+	// multiline.
 	Value string
 	Num   *float64
 	// Selection is set for ActionSetSelection.

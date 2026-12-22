@@ -39,7 +39,7 @@ client.Feed(input)
 
 // After each frame, on the program's own goroutine:
 if client.Wanted() {
-	client.Publish(osc508.Tree{
+	err := client.Publish(osc508.Tree{
 		Root: &osc508.Element{
 			Key: "files", Role: osc508.RoleListbox, Label: "Files",
 			Children: []*osc508.Element{{
@@ -50,6 +50,9 @@ if client.Wanted() {
 		},
 		Focus: "file:main.go",
 	})
+	if err != nil {
+		logError(err)
+	}
 }
 ```
 

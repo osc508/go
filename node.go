@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,19 +20,22 @@ var (
 	ErrTooDeep         = errors.New("osc508: tree is more than 64 levels deep")
 	ErrTooManyNodes    = errors.New("osc508: tree has more nodes than the terminal takes")
 	ErrTooManyChildren = errors.New("osc508: an element has more than 2000 children")
-	ErrDuplicateKey    = errors.New("osc508: two elements have the same key")
 	ErrTooLarge        = errors.New("osc508: update is larger than the terminal takes")
+
+	// Deprecated: a second element with the same key is named after its place
+	// instead.
+	ErrDuplicateKey = errors.New("osc508: two elements have the same key")
 )
 
 // node is an element as it goes on the wire (§7.3).
 type node struct {
-	ID          uint32 `json:"id"`
-	Role        Role   `json:"role"`
-	Label       string `json:"label,omitzero"`
-	Value       string `json:"value,omitzero"`
-	Description string `json:"description,omitzero"`
-	Placeholder string `json:"placeholder,omitzero"`
-	Lang        string `json:"lang,omitzero"`
+	ID          uint32  `json:"id"`
+	Role        Role    `json:"role"`
+	Label       string  `json:"label,omitzero"`
+	Value       *string `json:"value,omitzero"`
+	Description string  `json:"description,omitzero"`
+	Placeholder string  `json:"placeholder,omitzero"`
+	Lang        string  `json:"lang,omitzero"`
 
 	Children      []uint32       `json:"children,omitempty"`
 	Actions       []ActionName   `json:"actions,omitempty"`
@@ -97,6 +101,7 @@ type compiled struct {
 	keys         map[uint32]string
 	accepts      map[uint32][]ActionName
 	custom       map[uint32][]int
+	lines        map[uint32]bool
 }
 
 // compiler gives elements ids that stay the same for as long as their keys do.
@@ -132,12 +137,14 @@ func (c *compiler) compile(tree Tree, maxNodes int) (*compiled, error) {
 		keys:         map[uint32]string{},
 		accepts:      map[uint32][]ActionName{},
 		custom:       map[uint32][]int{},
+		lines:        map[uint32]bool{},
 	}
 	if out.presentation == "" {
 		out.presentation = PresentationReplace
 	}
 	if tree.Region != nil {
-		out.region, _ = json.Marshal(tree.Region)
+		region := Region{Rows: max(tree.Region.Rows, 0), Cursor: index(tree.Region.Cursor)}
+		out.region, _ = json.Marshal(region)
 	}
 
 	// Ids first, because relationships can point forwards.
@@ -162,8 +169,13 @@ func (c *compiler) compile(tree Tree, maxNodes int) (*compiled, error) {
 		if key == "" {
 			key = fallback
 		}
+		// A second element with a key is named after its place, so that the rest
+		// of the tree still gets through.
 		if used[key] {
-			return 0, ErrDuplicateKey
+			key = fallback
+		}
+		for used[key] {
+			key += "\x00"
 		}
 		used[key] = true
 		p := &placed{element: e, key: key}
@@ -217,6 +229,7 @@ func (c *compiler) compile(tree Tree, maxNodes int) (*compiled, error) {
 		out.order = append(out.order, n.ID)
 		out.keys[n.ID] = p.key
 		out.accepts[n.ID] = n.Actions
+		out.lines[n.ID] = p.element.hasLines()
 		for _, a := range n.CustomActions {
 			out.custom[n.ID] = append(out.custom[n.ID], a.ID)
 		}
@@ -267,10 +280,10 @@ func wire(e *Element) node {
 		Multiselectable: e.Multiselectable,
 		ReadOnly:        e.ReadOnly,
 
-		Num: e.Num, Min: e.Min, Max: e.Max, Step: e.Step,
+		Num: finite(e.Num), Min: finite(e.Min), Max: finite(e.Max), Step: finite(e.Step),
 		Pos: max(e.Pos, 0), Size: max(e.Size, 0), Level: max(e.Level, 0),
-		Rows: max(e.Rows, 0), Cols: max(e.Cols, 0), Row: e.Row, Col: e.Col,
-		Live: e.Live, Bounds: e.Bounds,
+		Rows: max(e.Rows, 0), Cols: max(e.Cols, 0), Row: index(e.Row), Col: index(e.Col),
+		Live: e.Live, Bounds: e.Bounds.cells(),
 	}
 	if n.Role == "" {
 		n.Role = RoleGeneric
@@ -283,14 +296,68 @@ func wire(e *Element) node {
 	if e.Protected {
 		return n // never its value, nor how long it is (§12.3)
 	}
-	lines := e.Multiline || n.Role == RoleDocument || n.Role == RoleCode || n.Role == RoleLog
-	n.Value = clean(e.Value, maxValue, lines)
+	value := clean(e.Value, maxValue, e.hasLines())
+	if value != "" || e.isField() {
+		n.Value = &value
+	}
 	if e.Selection != nil {
-		length := utf8.RuneCountInString(n.Value)
+		length := utf8.RuneCountInString(value)
 		clamp := func(i int) int { return min(max(i, 0), length) }
 		n.Selection = &Selection{clamp(e.Selection.Anchor), clamp(e.Selection.Focus)}
 	}
 	return n
+}
+
+// hasLines reports whether the element's value can have more than one line.
+func (e *Element) hasLines() bool {
+	return e.Multiline || e.Role == RoleDocument || e.Role == RoleCode || e.Role == RoleLog
+}
+
+// isField reports whether an empty value means that a field is empty, rather
+// than that the element has no value.
+func (e *Element) isField() bool {
+	switch e.Role {
+	case RoleTextbox, RoleSearchbox, RoleCombobox:
+		return true
+	}
+	return e.Selection != nil || slices.Contains(e.Actions, ActionSetValue) && e.Num == nil
+}
+
+// finite leaves out a number that JSON can't have.
+func finite(f *float64) *float64 {
+	if f == nil || math.IsNaN(*f) || math.IsInf(*f, 0) {
+		return nil
+	}
+	return f
+}
+
+// index leaves out a number that isn't from 0.
+func index(i *int) *int {
+	if i == nil || *i < 0 {
+		return nil
+	}
+	return i
+}
+
+// cells is the part of the bounds that isn't above or to the left of the screen
+// (§7.5).
+func (b *Bounds) cells() *Bounds {
+	if b == nil {
+		return nil
+	}
+	col, row := max(b.Col, 0), max(b.Row, 0)
+	return &Bounds{Col: col, Row: row, Cols: max(b.Col+b.Cols-col, 0), Rows: max(b.Row+b.Rows-row, 0)}
+}
+
+// typed is text for the program to put in an element, without control characters
+// that nobody could have typed into it.
+func typed(s string, lines bool) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && (!lines || (r != '\n' && r != '\t')) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // clean replaces each control character with a space, so offsets into the

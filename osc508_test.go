@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"regexp"
 	"slices"
@@ -291,10 +292,6 @@ func TestLimits(t *testing.T) {
 	if err := c.Publish(Tree{Root: many}); !errors.Is(err, ErrTooManyNodes) {
 		t.Fatal(err)
 	}
-	same := &Element{Children: []*Element{{Key: "a"}, {Children: []*Element{{Key: "a"}}}}}
-	if err := c.Publish(Tree{Root: same}); !errors.Is(err, ErrDuplicateKey) {
-		t.Fatal(err)
-	}
 	large := &Element{}
 	for range 20 {
 		large.Children = append(large.Children, &Element{Role: RoleTextbox, Value: strings.Repeat("x", maxValue)})
@@ -314,11 +311,11 @@ func TestLimits(t *testing.T) {
 
 func TestText(t *testing.T) {
 	n := wire(&Element{Label: "a\x1b[31mb\nc\u009bd", Value: "x\ny"})
-	if n.Label != "a [31mb c d" || n.Value != "x y" {
-		t.Fatalf("%q %q", n.Label, n.Value)
+	if n.Label != "a [31mb c d" || *n.Value != "x y" {
+		t.Fatalf("%q %q", n.Label, *n.Value)
 	}
-	if n := wire(&Element{Multiline: true, Value: "x\n\ty\r"}); n.Value != "x\n\ty " {
-		t.Fatalf("%q", n.Value)
+	if n := wire(&Element{Multiline: true, Value: "x\n\ty\r"}); *n.Value != "x\n\ty " {
+		t.Fatalf("%q", *n.Value)
 	}
 	if n := wire(&Element{Label: "bad\xff"}); !utf8.ValidString(n.Label) {
 		t.Fatal("not UTF-8")
@@ -327,8 +324,14 @@ func TestText(t *testing.T) {
 		t.Fatalf("%d", len(n.Label))
 	}
 	secret := wire(&Element{Protected: true, Value: "hunter2", Selection: &Selection{7, 7}})
-	if secret.Value != "" || secret.Selection != nil {
+	if secret.Value != nil || secret.Selection != nil {
 		t.Fatal("leaked")
+	}
+	if n := wire(&Element{Role: RoleTextbox}); n.Value == nil || *n.Value != "" {
+		t.Fatal("an empty field has no value")
+	}
+	if n := wire(&Element{Role: RoleButton}); n.Value != nil {
+		t.Fatal("a button has a value")
 	}
 	if n := wire(&Element{Value: "héj", Selection: &Selection{-1, 9}}); *n.Selection != (Selection{0, 3}) {
 		t.Fatalf("%+v", n.Selection)
@@ -354,6 +357,58 @@ func TestMissingAndRelatedKeys(t *testing.T) {
 	again, _ := c.compile(tree, 2000)
 	if _, changed := again.since(got, 2); changed {
 		t.Fatal("elements without keys didn't stay the same")
+	}
+}
+
+func TestRepeatedKeys(t *testing.T) {
+	var got []Action
+	c, f := connected(t, Options{OnAction: func(a Action) { got = append(got, a) }})
+	publish(t, c, list("a", "a", "b", "a"))
+	if u := f.updates(t); len(u) != 1 || len(u[0].Nodes) != 5 || u[0].Focus != 3 {
+		t.Fatalf("%+v", u)
+	}
+	publish(t, c, list("a", "a", "b", "a"))
+	if u := f.updates(t); len(u) != 0 {
+		t.Fatalf("the ids changed: %+v", u)
+	}
+	c.Feed([]byte("\x1b[?508;4;0;3;1y\x1b[?508;4;0;5;1y"))
+	if len(got) != 2 || got[0].Key != "a" || got[1].Key != "list\x00/2" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestNumbers(t *testing.T) {
+	nan, infinite, half, minus, zero := math.NaN(), math.Inf(1), 0.5, -1, 0
+	c, f := connected(t, Options{})
+	publish(t, c, Tree{
+		Root: &Element{Role: RoleGroup, Children: []*Element{
+			{Role: RoleProgressBar, Num: &nan, Min: &half, Max: &infinite, Bounds: &Bounds{-1, 2, 3, 1}},
+			{Role: RoleCell, Row: &minus, Col: &zero, Pos: -1},
+		}},
+		Region: &Region{Rows: 3, Cursor: &minus},
+	})
+	got := f.payloads(t, "update")
+	want := `"region":{"rows":3},"nodes":[{"id":1,"role":"group","children":[2,3]},` +
+		`{"id":2,"role":"progressbar","min":0.5,"bounds":[0,2,2,1]},{"id":3,"role":"cell","col":0}]`
+	if len(got) != 1 || !strings.Contains(got[0], want) {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestSetValue(t *testing.T) {
+	var got []string
+	c, f := connected(t, Options{OnAction: func(a Action) { got = append(got, a.Value) }, TextActions: true})
+	actions := []ActionName{ActionSetValue}
+	publish(t, c, Tree{Root: &Element{Children: []*Element{
+		{Role: RoleTextbox, Actions: actions}, {Role: RoleTextbox, Actions: actions, Multiline: true},
+	}}})
+	f.take()
+	data, _ := json.Marshal(map[string]string{"value": "ls\n\t\x1b[2J\u009brm\r"})
+	for id := 2; id <= 3; id++ {
+		c.Feed(fmt.Appendf(nil, "\x1b]508;t=action:node=%d:do=set_value;%s\x1b\\", id, base64.RawStdEncoding.EncodeToString(data)))
+	}
+	if !slices.Equal(got, []string{"ls[2Jrm", "ls\n\t[2Jrm"}) {
+		t.Fatalf("%q", got)
 	}
 }
 
@@ -467,7 +522,7 @@ func TestFeedReportsItsOwn(t *testing.T) {
 }
 
 func TestUnsupported(t *testing.T) {
-	for _, answer := range []string{"\x1b[?62;c", "\x1b[?2508;0$y\x1b[?62;c", "\x1b[?2508;4$y"} {
+	for _, answer := range []string{"\x1b[?62;c", "\x1b[?2508;0$y\x1b[?62;c", "\x1b[?2508;4$y\x1b[?62;c"} {
 		out := &screen{}
 		c := New(out, Options{OnDemand: func() { t.Error("demand") }})
 		c.Start()
@@ -541,6 +596,49 @@ func TestDrain(t *testing.T) {
 	case <-done:
 	case <-time.After(500 * time.Millisecond):
 		t.Fatal("still draining")
+	}
+}
+
+// closing closes the client in the background.
+func closing(c *Client) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		c.Close()
+		close(done)
+	}()
+	return done
+}
+
+func TestDrainWaitsForEveryAnswer(t *testing.T) {
+	const support, attributes = "\x1b[?2508;2$y", "\x1b[?62;c"
+	for name, answers := range map[string]struct{ before, early, last string }{
+		"closed before any answer":          {"", support, attributes},
+		"closed before its first fence's":   {support, attributes, attributes},
+		"after an answer to someone else's": {attributes + support, attributes, attributes},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := &screen{}
+			c := New(out, Options{})
+			c.Start()
+			c.Feed([]byte(answers.before))
+			if supported, _ := c.Supported(); supported != (answers.before != "") {
+				t.Fatal("supported is", supported)
+			}
+			done := closing(c)
+			time.Sleep(20 * time.Millisecond)
+			c.Feed([]byte(answers.early))
+			select {
+			case <-done:
+				t.Fatal("closed too early")
+			case <-time.After(20 * time.Millisecond):
+			}
+			c.Feed([]byte(answers.last))
+			select {
+			case <-done:
+			case <-time.After(500 * time.Millisecond):
+				t.Fatal("still waiting")
+			}
+		})
 	}
 }
 

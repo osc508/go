@@ -59,14 +59,17 @@ type Client struct {
 	mu      sync.Mutex
 	scanner scanner
 	support support
-	// decided is closed once the terminal has answered the query.
-	decided chan struct{}
-	// draining is closed when the terminal answers the fence that drain sent.
-	draining  chan struct{}
-	suspended bool
-	closed    bool
-	limits    capabilities
-	ids       compiler
+	// assumed is whether the terminal only seemed to say no, by answering a
+	// fence first.
+	assumed bool
+	// unanswered counts the fences that the terminal hasn't answered yet, and
+	// settled is closed when there are none left, if something is waiting.
+	unanswered int
+	settled    chan struct{}
+	suspended  bool
+	closed     bool
+	limits     capabilities
+	ids        compiler
 	// sent is the tree the terminal has, or nil if it needs a full one.
 	sent *compiled
 	seq  uint64
@@ -81,7 +84,7 @@ type Client struct {
 // or more whole sequences, so out has to keep its writes whole among the
 // program's own. Nothing is written until Start.
 func New(out io.Writer, options Options) *Client {
-	return &Client{out: out, options: options, limits: minimumCapabilities, decided: make(chan struct{})}
+	return &Client{out: out, options: options, limits: minimumCapabilities}
 }
 
 // Start asks the terminal whether it supports the protocol, unless SkipQuery is
@@ -98,6 +101,7 @@ func (c *Client) Start() {
 		return
 	}
 	c.support = supportAsked
+	c.unanswered++
 	c.mu.Unlock()
 	// Not locked: the terminal's answer can come back through Feed first.
 	_, _ = io.WriteString(c.out, query+fence)
@@ -126,17 +130,27 @@ func (c *Client) Feed(input []byte) bool {
 // it once the lock is released.
 func (c *Client) receive(seq sequence) func() {
 	if seq.isDeviceAttributes() {
-		if c.draining != nil {
-			close(c.draining)
-			c.draining = nil
-		} else if c.support == supportAsked {
+		if c.unanswered > 0 {
+			c.unanswered--
+		}
+		c.settle()
+		if c.support == supportAsked {
+			c.assumed = true
 			c.decide(supportNo)
 		}
 		return nil
 	}
 	if status, ok := seq.mode(modeTrees); ok {
+		supported := status == 1 || status == 2
+		if supported && c.support == supportNo && c.assumed {
+			// The answer that seemed to mean no was to someone else's question,
+			// so the one to this client's is still to come.
+			c.support = supportAsked
+			c.unanswered++
+		}
+		c.assumed = false
 		if c.support == supportAsked {
-			if status == 1 || status == 2 {
+			if supported {
 				c.decide(supportYes)
 			} else {
 				c.decide(supportNo)
@@ -172,6 +186,7 @@ func (c *Client) receive(seq sequence) func() {
 		}
 		action := e.action
 		action.Key = c.sent.keys[e.node]
+		action.Value = typed(action.Value, c.sent.lines[e.node])
 		return func() { c.options.OnAction(action) }
 	}
 	return nil
@@ -180,7 +195,6 @@ func (c *Client) receive(seq sequence) func() {
 // decide takes the answer to the query, and starts the session if it's yes.
 func (c *Client) decide(answer support) {
 	c.support = answer
-	close(c.decided)
 	if answer == supportYes && !c.suspended && !c.closed {
 		c.enable()
 	}
@@ -284,14 +298,13 @@ func (c *Client) send(params string, payload []byte) error {
 // input to Feed until it does (§6.6).
 func (c *Client) Suspend() {
 	c.mu.Lock()
-	if c.suspended || c.closed {
-		c.mu.Unlock()
-		return
-	}
+	ending := !c.suspended && !c.closed
 	c.suspended = true
-	c.end()
+	if ending {
+		c.end()
+	}
 	c.mu.Unlock()
-	c.drain()
+	c.drain(ending)
 }
 
 // Resume starts a session again after Suspend.
@@ -312,19 +325,13 @@ func (c *Client) Resume() {
 // (§6.6).
 func (c *Client) Close() {
 	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return
-	}
+	ending := !c.suspended && !c.closed
 	c.closed = true
-	suspended := c.suspended
-	if !suspended {
+	if ending {
 		c.end()
 	}
 	c.mu.Unlock()
-	if !suspended {
-		c.drain()
-	}
+	c.drain(ending)
 }
 
 func (c *Client) enable() {
@@ -344,35 +351,56 @@ func (c *Client) end() {
 	c.resyncs = 0
 }
 
-// drain waits until the terminal has sent everything it's going to send for the
-// session that has just ended, so that none of it reaches whatever reads the
-// terminal next (§6.6). If the query hasn't been answered yet, it waits for
-// that answer instead.
-func (c *Client) drain() {
+// settle lets drain go on once the terminal has answered every fence.
+func (c *Client) settle() {
+	if c.unanswered == 0 && c.settled != nil {
+		close(c.settled)
+		c.settled = nil
+	}
+}
+
+// drain waits until the terminal has answered every fence, and so has sent
+// everything it's going to send, so that none of it reaches whatever reads the
+// terminal next (§6.6). ended is whether a session has just ended, which takes
+// another fence.
+func (c *Client) drain(ended bool) {
 	if c.options.SkipDrain {
 		return
 	}
 	c.mu.Lock()
-	wait := c.decided
-	switch c.support {
-	case supportYes:
-		wait = make(chan struct{})
-		c.draining = wait
-	case supportAsked:
-	default:
+	ended = ended && c.support == supportYes
+	if ended {
+		c.unanswered++
+	}
+	if c.unanswered == 0 {
 		c.mu.Unlock()
 		return
 	}
-	asked := c.support == supportAsked
+	if c.settled == nil {
+		c.settled = make(chan struct{})
+	}
+	settled := c.settled
 	c.mu.Unlock()
-	if !asked {
+	if ended {
 		// Not locked: the answer can come back through Feed first.
 		if _, err := io.WriteString(c.out, fence); err != nil {
+			c.giveUp()
 			return
 		}
 	}
+	timeout := time.NewTimer(drainTimeout)
+	defer timeout.Stop()
 	select {
-	case <-wait:
-	case <-time.After(drainTimeout):
+	case <-settled:
+	case <-timeout.C:
+		c.giveUp()
 	}
+}
+
+// giveUp stops waiting for answers.
+func (c *Client) giveUp() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.unanswered = 0
+	c.settle()
 }
