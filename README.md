@@ -1,14 +1,17 @@
 # osc508 for Go
 
-The program side of [OSC 508](https://osc508.github.io), the Semantic Tree
-Protocol, for Go TUIs. It follows draft 0.3.12 of [the
-specification](https://osc508.github.io/spec/).
+[OSC 508](https://osc508.github.io) is a draft escape sequence protocol that
+lets a terminal program describe its interface using semantics similar to ARIA
+alongside each frame it draws. OSC 508 support enables screen readers and AI
+agents to work with lists, text fields and buttons instead of a grid of
+characters.
 
-A program describes its interface as a tree of controls after each frame. The
-library gives them stable ids, sends only what changed, answers the terminal's
-requests for a whole tree, and passes back the actions that screen readers and
-agents ask for. It has no dependencies, and doesn't know about any TUI
-framework.
+This library adds OSC 508 support to terminal programs written in Go. After each
+frame, give it an accessibility tree that describes what's on screen. It sends
+the terminal only what changed, sends the whole tree again when the terminal
+asks, and passes user actions, such as clicks, back to the program. It has no
+dependencies, and works with any TUI framework. It follows [draft 0.3.12 of the
+spec](https://osc508.github.io/spec/).
 
 The module is `github.com/osc508/go` and the package is `osc508`:
 

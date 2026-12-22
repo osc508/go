@@ -1,11 +1,14 @@
-// Package osc508 is the program side of OSC 508, the Semantic Tree Protocol
-// draft 0.3.12 (https://osc508.github.io/spec/). A program describes its
-// interface as a tree of controls, and the terminal hands the tree to screen
-// readers, agents and tests.
+// Package osc508 adds OSC 508 support to terminal programs.
 //
-// Build a [Tree] of [Element] values after each frame and give it to
-// [Client.Publish]. The client assigns node ids, sends only what changed, and
-// resynchronises when the terminal asks:
+// OSC 508 is a draft escape sequence protocol that lets a terminal program
+// describe its interface using semantics similar to ARIA alongside each frame
+// it draws. OSC 508 support enables screen readers and AI agents to work with
+// lists, text fields and buttons instead of a grid of characters.
+//
+// After each frame, build a [Tree] that describes what's on screen and give it
+// to [Client.Publish]. The client sends the terminal only what changed, sends
+// the whole tree again when the terminal asks, and passes user actions, such as
+// clicks, back to the program:
 //
 //	client := osc508.New(tty, osc508.Options{ // tty has to keep each write whole
 //		Name:     "myapp",
@@ -37,7 +40,8 @@
 //
 //	go get github.com/osc508/go
 //
-// The protocol is a draft, so expect breaking changes in 0.x releases.
+// It follows draft 0.3.12 of the spec, https://osc508.github.io/spec/. The
+// protocol is a draft, so expect breaking changes in 0.x releases.
 //
 // # Hearing the terminal
 //
@@ -53,8 +57,8 @@
 // Suspend and Close wait up to a second for the terminal's last messages, so
 // keep feeding the input until they return.
 //
-// The package knows nothing about any TUI framework, and nothing here logs what
-// a tree says.
+// The package works with any TUI framework, and nothing here logs what a tree
+// says.
 package osc508
 
 // Limits that hold whatever the terminal advertises (§13).
