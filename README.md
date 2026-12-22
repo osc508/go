@@ -12,6 +12,10 @@ framework.
 
 The module is `github.com/osc508/go` and the package is `osc508`:
 
+```sh
+go get github.com/osc508/go
+```
+
 ```go
 import osc508 "github.com/osc508/go"
 ```
@@ -41,6 +45,8 @@ if client.Wanted() {
 	})
 }
 ```
+
+The protocol is a draft, so expect breaking changes in 0.x releases.
 
 ## The terminal
 
