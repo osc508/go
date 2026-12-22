@@ -76,11 +76,28 @@ if !client.Feed(input) {
 }
 ```
 
-## Suspending and exiting
+## Opening other programs and exiting
 
-Call `Suspend` before handing the terminal to another program and `Resume`
-afterwards. `Suspend` and `Close` wait up to a second for the terminal's last
-messages, so keep feeding the input until they return.
+Some programs hand the terminal over to another one for a while, such as when
+lazygit opens your editor to write a commit message. Tell the client before you
+do that, and again when you're back:
+
+```go
+client.Suspend()
+openEditor()
+client.Resume()
+```
+
+While the client is suspended, the terminal stops showing your program's
+accessibility tree and stops sending it messages. Without this, a screen reader
+could keep describing your program while the editor is open, and leftover OSC
+508 messages could end up in the editor as if the user had typed them.
+
+Before your program exits, call `client.Close()`, which does the same cleanup.
+
+`Suspend` and `Close` wait for the terminal's last messages. That's usually
+instant, but can take up to a second. Keep passing input to `client.Feed` during
+that time, on a different goroutine from the one that's waiting.
 
 ## Testing a program
 
