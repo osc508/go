@@ -98,9 +98,3 @@ Before your program exits, call `client.Close()`, which does the same cleanup.
 `Suspend` and `Close` wait for the terminal's last messages. That's usually
 instant, but can take up to a second. Keep passing input to `client.Feed` during
 that time, on a different goroutine from the one that's waiting.
-
-## Tests
-
-```
-go test -race ./...
-```
