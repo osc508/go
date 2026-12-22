@@ -44,12 +44,24 @@
 // It follows draft 0.3.12 of the spec, https://osc508.github.io/spec/. The
 // protocol is a draft, so expect breaking changes in 0.x releases.
 //
-// # Hearing the terminal
+// # Handling input
 //
-// Everything travels in-band, as escape sequences on the terminal itself. Give
-// [New] a writer that keeps each write whole, and pass what the program reads
-// from the terminal to [Client.Feed]. Set TextActions in [Options] if the
-// program's input parser skips OSC sequences it doesn't know.
+// Pass everything your program reads from the terminal through [Client.Feed]
+// before you handle it yourself.
+//
+// OSC 508 is two-way, so the terminal sends messages back to your program. They
+// arrive mixed in with key presses. The client needs to see them to know when
+// to send the accessibility tree, and when the user has clicked something.
+//
+// Feed returns true when the input was for the client, so your own input
+// handling can skip it:
+//
+//	input := readInput()
+//
+//	if !client.Feed(input) {
+//		// Not an OSC 508 message, so handle it as usual.
+//		handleKey(input)
+//	}
 //
 // # Suspending and exiting
 //
