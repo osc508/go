@@ -99,11 +99,6 @@ Before your program exits, call `client.Close()`, which does the same cleanup.
 instant, but can take up to a second. Keep passing input to `client.Feed` during
 that time, on a different goroutine from the one that's waiting.
 
-## Testing a program
-
-`Format` writes a tree out for snapshot tests (§11.5). Nothing in the library
-logs what a tree says.
-
 ## Tests
 
 ```
