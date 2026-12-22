@@ -9,15 +9,14 @@ import (
 
 func Example() {
 	var tty strings.Builder // stands in for the terminal
-	inBand := osc508.NewInBand(&tty)
-	client := osc508.New(inBand, osc508.Options{
+	client := osc508.New(&tty, osc508.Options{
 		Name:     "myapp",
 		OnAction: func(a osc508.Action) { fmt.Println(a.Name, a.Key) },
 	})
 	client.Start()
 
 	// The terminal supports the protocol, and wants trees.
-	inBand.Feed([]byte("\x1b[?2508;2$y\x1b[?508;2y"))
+	client.Feed([]byte("\x1b[?2508;2$y\x1b[?508;2y"))
 
 	// After each frame:
 	if client.Wanted() {
@@ -27,7 +26,7 @@ func Example() {
 				Children: []*osc508.Element{{
 					Key: "file:main.go", Role: osc508.RoleOption, Label: "main.go, modified",
 					Selected: osc508.True, Pos: 1, Size: 1,
-					Actions: []osc508.ActionName{osc508.Click},
+					Actions: []osc508.ActionName{osc508.ActionClick},
 				}},
 			},
 			Focus: "file:main.go",
@@ -38,6 +37,6 @@ func Example() {
 	}
 
 	// A screen reader clicks the second node.
-	inBand.Feed([]byte("\x1b[?508;4;0;2;1y"))
+	client.Feed([]byte("\x1b[?508;4;0;2;1y"))
 	// Output: click file:main.go
 }

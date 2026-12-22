@@ -19,6 +19,7 @@ var (
 	ErrTooDeep         = errors.New("osc508: tree is more than 64 levels deep")
 	ErrTooManyNodes    = errors.New("osc508: tree has more nodes than the terminal takes")
 	ErrTooManyChildren = errors.New("osc508: an element has more than 2000 children")
+	ErrDuplicateKey    = errors.New("osc508: two elements have the same key")
 	ErrTooLarge        = errors.New("osc508: update is larger than the terminal takes")
 )
 
@@ -133,7 +134,7 @@ func (c *compiler) compile(tree Tree, maxNodes int) (*compiled, error) {
 		custom:       map[uint32][]int{},
 	}
 	if out.presentation == "" {
-		out.presentation = Replace
+		out.presentation = PresentationReplace
 	}
 	if tree.Region != nil {
 		out.region, _ = json.Marshal(tree.Region)
@@ -161,8 +162,8 @@ func (c *compiler) compile(tree Tree, maxNodes int) (*compiled, error) {
 		if key == "" {
 			key = fallback
 		}
-		for base, n := key, 2; used[key]; n++ {
-			key = base + "\x00" + strconv.Itoa(n)
+		if used[key] {
+			return 0, ErrDuplicateKey
 		}
 		used[key] = true
 		p := &placed{element: e, key: key}
@@ -365,7 +366,7 @@ func (t *compiled) since(old *compiled, seq uint64) (update, bool) {
 // takes reports whether the element with this id listed the action. Terminals
 // aren't meant to send others, so one that does isn't passed on.
 func (t *compiled) takes(id uint32, name ActionName, customID int) bool {
-	if name == Custom {
+	if name == ActionCustom {
 		return slices.Contains(t.custom[id], customID)
 	}
 	return slices.Contains(t.accepts[id], name)

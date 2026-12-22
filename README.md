@@ -23,14 +23,16 @@ import osc508 "github.com/osc508/go"
 ```
 
 ```go
-inBand := osc508.NewInBand(tty) // give it whole writes, and Feed it the input
-client := osc508.New(inBand, osc508.Options{
+client := osc508.New(tty, osc508.Options{ // tty has to keep each write whole
 	Name:     "myapp",
 	OnDemand: func() { app.Post(app.Redraw) },
 	OnAction: func(a osc508.Action) { app.Post(func() { app.Act(a) }) },
 })
 client.Start()
 defer client.Close()
+
+// For everything the program reads from the terminal:
+client.Feed(input)
 
 // After each frame, on the program's own goroutine:
 if client.Wanted() {
@@ -40,7 +42,7 @@ if client.Wanted() {
 			Children: []*osc508.Element{{
 				Key: "file:main.go", Role: osc508.RoleOption, Label: "main.go, modified",
 				Selected: osc508.True, Pos: 1, Size: 1,
-				Actions: []osc508.ActionName{osc508.Click},
+				Actions: []osc508.ActionName{osc508.ActionClick},
 			}},
 		},
 		Focus: "file:main.go",
@@ -52,16 +54,23 @@ The protocol is a draft, so expect breaking changes in 0.x releases.
 
 ## Hearing the terminal
 
-Everything travels in-band, as escape sequences on the terminal itself.
-`InBand` writes them: give it a writer that keeps each write whole, and pass
-what the program reads from the terminal to `Feed`. Set `TextActions` if the
-program's input parser skips OSC sequences it doesn't know.
+Everything travels in-band, as escape sequences on the terminal itself. Give
+`New` a writer that keeps each write whole, and pass what the program reads from
+the terminal to `Feed`, split anywhere. `Feed` reports whether the input was
+nothing but the protocol's, so a program that passes whole sequences can drop
+those. Set `TextActions` if the program's input parser skips OSC sequences it
+doesn't know.
 
 ## Suspending and exiting
 
 Call `Suspend` before handing the terminal to another program and `Resume`
 afterwards. `Suspend` and `Close` wait up to a second for the terminal's last
 messages, so keep feeding the input until they return.
+
+## Testing a program
+
+`Format` writes a tree out for snapshot tests (§11.5). Nothing in the library
+logs what a tree says.
 
 ## Tests
 

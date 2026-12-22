@@ -88,6 +88,11 @@ func StateOf(b bool) State {
 	return False
 }
 
+// String is "true", "false", "mixed", or "unset".
+func (s State) String() string {
+	return [...]string{"unset", "false", "true", "mixed"}[s]
+}
+
 func (s State) MarshalJSON() ([]byte, error) {
 	switch s {
 	case True:
@@ -119,6 +124,17 @@ const (
 	LiveOff       Live = "off"
 	LivePolite    Live = "polite"
 	LiveAssertive Live = "assertive"
+)
+
+// Priority says how soon an announcement is spoken.
+type Priority string
+
+const (
+	// PriorityPolite waits until the screen reader has finished speaking. The
+	// default.
+	PriorityPolite Priority = "polite"
+	// PriorityAssertive interrupts.
+	PriorityAssertive Priority = "assertive"
 )
 
 // CustomAction is an action of the program's own (§9.2). ID is 1 to 65535.
@@ -160,8 +176,8 @@ type Element struct {
 	// Key names the element, and has to be the same from one tree to the
 	// next for the terminal to see it as the same element. Use something that
 	// belongs to the thing shown, such as a file's path, rather than its row.
-	// Keys are unique in the whole tree; a repeated one gets a suffix. An
-	// element with no key is named after its parent and place in it.
+	// Keys are unique in the whole tree. An element with no key is named after
+	// its parent and place in it.
 	Key string
 
 	Role        Role
@@ -225,10 +241,10 @@ type Region struct {
 type Presentation string
 
 const (
-	// Replace makes the tree stand in for the cells. The default.
-	Replace Presentation = "replace"
-	// Supplement adds the tree to the cells.
-	Supplement Presentation = "supplement"
+	// PresentationReplace makes the tree stand in for the cells. The default.
+	PresentationReplace Presentation = "replace"
+	// PresentationSupplement adds the tree to the cells.
+	PresentationSupplement Presentation = "supplement"
 )
 
 // Tree is a program's whole interface, as it is on screen now.
@@ -246,26 +262,26 @@ type Tree struct {
 type ActionName string
 
 const (
-	Click           ActionName = "click"
-	Focus           ActionName = "focus"
-	Expand          ActionName = "expand"
-	Collapse        ActionName = "collapse"
-	Increment       ActionName = "increment"
-	Decrement       ActionName = "decrement"
-	ScrollIntoView  ActionName = "scroll_into_view"
-	ScrollUp        ActionName = "scroll_up"
-	ScrollDown      ActionName = "scroll_down"
-	ShowContextMenu ActionName = "show_context_menu"
-	Dismiss         ActionName = "dismiss"
-	Custom          ActionName = "custom"
-	SetValue        ActionName = "set_value"
-	SetSelection    ActionName = "set_selection"
+	ActionClick           ActionName = "click"
+	ActionFocus           ActionName = "focus"
+	ActionExpand          ActionName = "expand"
+	ActionCollapse        ActionName = "collapse"
+	ActionIncrement       ActionName = "increment"
+	ActionDecrement       ActionName = "decrement"
+	ActionScrollIntoView  ActionName = "scroll_into_view"
+	ActionScrollUp        ActionName = "scroll_up"
+	ActionScrollDown      ActionName = "scroll_down"
+	ActionShowContextMenu ActionName = "show_context_menu"
+	ActionDismiss         ActionName = "dismiss"
+	ActionCustom          ActionName = "custom"
+	ActionSetValue        ActionName = "set_value"
+	ActionSetSelection    ActionName = "set_selection"
 )
 
 // numericActions are the actions in-band terminals send as numbers, from 1.
 var numericActions = [...]ActionName{
-	Click, Focus, Expand, Collapse, Increment, Decrement,
-	ScrollIntoView, ScrollUp, ScrollDown, ShowContextMenu, Dismiss, Custom,
+	ActionClick, ActionFocus, ActionExpand, ActionCollapse, ActionIncrement, ActionDecrement,
+	ActionScrollIntoView, ActionScrollUp, ActionScrollDown, ActionShowContextMenu, ActionDismiss, ActionCustom,
 }
 
 // Action is something a consumer asked the program to do.
@@ -273,11 +289,11 @@ type Action struct {
 	// Key is the key of the element to act on.
 	Key  string
 	Name ActionName
-	// CustomID is set for Custom.
+	// CustomID is set for ActionCustom.
 	CustomID int
-	// Value or Num is set for SetValue, depending on the element.
+	// Value or Num is set for ActionSetValue, depending on the element.
 	Value string
 	Num   *float64
-	// Selection is set for SetSelection.
+	// Selection is set for ActionSetSelection.
 	Selection Selection
 }

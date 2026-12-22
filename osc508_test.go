@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,22 +17,38 @@ import (
 	"unicode/utf8"
 )
 
-// fake is a transport the test plays the terminal through.
-type fake struct {
-	events func(Event)
-	sent   []Message
-	err    error
+// screen is a terminal's end of the output.
+type screen struct {
+	mu sync.Mutex
+	b  bytes.Buffer
 }
 
-func (f *fake) Start(events func(Event)) { f.events = events }
-func (f *fake) Close() error             { return nil }
-func (f *fake) Send(m Message) error {
-	if f.err != nil {
-		return f.err
-	}
-	f.sent = append(f.sent, m)
-	return nil
+func (s *screen) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
 }
+
+func (s *screen) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// take returns what was written since the last call.
+func (s *screen) take() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.b.Reset()
+	return s.b.String()
+}
+
+const (
+	yes    = "\x1b[?2508;2$y\x1b[?62;c"
+	demand = "\x1b[?508;2y"
+	resync = "\x1b[?508;2;1y"
+	idle   = "\x1b[?508;3y"
+)
 
 type gotUpdate struct {
 	Seq   uint64
@@ -40,42 +58,59 @@ type gotUpdate struct {
 	Nodes []map[string]any
 }
 
-// take returns the updates sent since the last call.
-func (f *fake) take(t *testing.T) []gotUpdate {
+var message = regexp.MustCompile(`\x1b\]508;t=(\w+)([^;]*);([^\x1b]*)\x1b\\`)
+
+// payloads returns the messages of a type sent since the last call.
+func (s *screen) payloads(t *testing.T, kind string) []string {
 	t.Helper()
-	var out []gotUpdate
-	for _, m := range f.sent {
-		if m.Kind != MessageUpdate {
+	var out []string
+	for _, m := range message.FindAllStringSubmatch(s.take(), -1) {
+		if m[1] != kind {
 			continue
 		}
-		var u gotUpdate
-		if err := json.Unmarshal(m.JSON, &u); err != nil {
+		data, err := base64.RawStdEncoding.DecodeString(m[3])
+		if err != nil {
 			t.Fatal(err)
 		}
-		if u.Full != m.Full {
-			t.Fatal("message and payload disagree about full")
+		if kind == "update" && strings.Contains(m[2], ":f=1") != strings.Contains(string(data), `"full":true`) {
+			t.Fatal("parameters and payload disagree about full")
 		}
-		out = append(out, u)
+		out = append(out, string(data))
 	}
-	f.sent = nil
 	return out
 }
 
-func connected(t *testing.T, options Options) (*Client, *fake) {
+// updates returns the updates sent since the last call.
+func (s *screen) updates(t *testing.T) []gotUpdate {
 	t.Helper()
-	f := &fake{}
-	c := New(f, options)
+	var out []gotUpdate
+	for _, data := range s.payloads(t, "update") {
+		var u gotUpdate
+		if err := json.Unmarshal([]byte(data), &u); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+// connected is a client in a session, with a terminal that takes trees of any
+// size in one sequence, and wants one.
+func connected(t *testing.T, options Options) (*Client, *screen) {
+	t.Helper()
+	out := &screen{}
+	options.SkipDrain = true
+	c := New(out, options)
 	c.Start()
-	f.events(Event{Kind: EventConnected})
-	f.events(Event{Kind: EventDemand})
-	return c, f
+	c.Feed([]byte(yes + "\x1b[?508;1;1;1024;256;2000;0y" + demand))
+	return c, out
 }
 
 func list(focus string, items ...string) Tree {
 	box := &Element{Key: "list", Role: RoleListbox, Label: "Files"}
 	for _, item := range items {
 		box.Children = append(box.Children, &Element{
-			Key: item, Role: RoleOption, Label: item, Selected: StateOf(item == focus), Actions: []ActionName{Click},
+			Key: item, Role: RoleOption, Label: item, Selected: StateOf(item == focus), Actions: []ActionName{ActionClick},
 		})
 	}
 	return Tree{Root: &Element{Key: "app", Role: RoleGroup, Children: []*Element{box}}, Focus: focus}
@@ -91,44 +126,44 @@ func publish(t *testing.T, c *Client, tree Tree) {
 func TestUpdates(t *testing.T) {
 	demands := 0
 	c, f := connected(t, Options{Name: "x", OnDemand: func() { demands++ }})
-	if demands != 1 || !c.Wanted() || f.sent[0].Kind != MessageEnable {
+	if out := f.take(); demands != 1 || !c.Wanted() || out != query+fence+"\x1b[?2508h" {
 		t.Fatal("no session")
 	}
 	publish(t, c, list("a", "a", "b", "c"))
-	first := f.take(t)
+	first := f.updates(t)
 	if len(first) != 1 || !first[0].Full || first[0].Seq != 1 || len(first[0].Nodes) != 5 {
 		t.Fatalf("%+v", first)
 	}
 
 	publish(t, c, list("a", "a", "b", "c"))
-	if got := f.take(t); len(got) != 0 {
+	if got := f.updates(t); len(got) != 0 {
 		t.Fatalf("sent an unchanged tree: %+v", got)
 	}
 
 	// Only the two options whose selection changed.
 	publish(t, c, list("b", "a", "b", "c"))
-	second := f.take(t)
+	second := f.updates(t)
 	if len(second) != 1 || second[0].Full || second[0].Seq != 2 || len(second[0].Nodes) != 2 || second[0].Focus == 0 {
 		t.Fatalf("%+v", second)
 	}
 
 	// Removing one changes only its parent, and the others keep their ids.
 	publish(t, c, list("b", "b", "c"))
-	third := f.take(t)
+	third := f.updates(t)
 	if len(third) != 1 || len(third[0].Nodes) != 1 || third[0].Nodes[0]["role"] != "listbox" {
 		t.Fatalf("%+v", third)
 	}
 
 	// A demand gets a full tree even though nothing changed.
-	f.events(Event{Kind: EventDemand})
+	c.Feed([]byte(demand))
 	publish(t, c, list("b", "b", "c"))
-	if got := f.take(t); len(got) != 1 || !got[0].Full || got[0].Seq != 4 {
+	if got := f.updates(t); len(got) != 1 || !got[0].Full || got[0].Seq != 4 {
 		t.Fatalf("%+v", got)
 	}
 
-	f.events(Event{Kind: EventIdle})
+	c.Feed([]byte(idle))
 	publish(t, c, list("c", "b", "c"))
-	if got := f.take(t); c.Wanted() || len(got) != 0 {
+	if got := f.updates(t); c.Wanted() || len(got) != 0 {
 		t.Fatal("sent to an idle terminal")
 	}
 }
@@ -140,17 +175,16 @@ func TestBoundsAndRegion(t *testing.T) {
 	zero := 0
 	tree.Region = &Region{Rows: 5, Cursor: &zero}
 	publish(t, c, tree)
-	if len(f.sent) != 2 || !strings.Contains(string(f.sent[1].JSON), `"region":{"rows":5,"cursor":0}`) ||
-		!strings.Contains(string(f.sent[1].JSON), `"bounds":[2,1,10,1]`) {
-		t.Fatalf("%s", f.sent[len(f.sent)-1].JSON)
+	if got := f.payloads(t, "update"); len(got) != 1 || !strings.Contains(got[0], `"region":{"rows":5,"cursor":0}`) ||
+		!strings.Contains(got[0], `"bounds":[2,1,10,1]`) {
+		t.Fatalf("%s", got)
 	}
-	f.take(t)
 
 	tree.Root.Children[0].Children[0].Bounds = &Bounds{2, 2, 10, 1}
 	tree.Region = &Region{Rows: 5}
 	publish(t, c, tree)
-	got := string(f.sent[0].JSON)
-	if !strings.Contains(got, `"region":{"rows":5}`) || !strings.Contains(got, `"bounds":[2,2,10,1]`) {
+	got := f.payloads(t, "update")
+	if len(got) != 1 || !strings.Contains(got[0], `"region":{"rows":5}`) || !strings.Contains(got[0], `"bounds":[2,2,10,1]`) {
 		t.Fatalf("%s", got)
 	}
 }
@@ -160,22 +194,22 @@ func TestOnlyFullUpdatesAfterRepeatedResyncs(t *testing.T) {
 	for i := range resyncsBeforeFull {
 		publish(t, c, list("a", "a", "b", "c"))
 		publish(t, c, list("b", "a", "b", "c"))
-		if got := f.take(t); got[1].Full {
+		if got := f.updates(t); got[1].Full {
 			t.Fatalf("full only, after %d resyncs", i)
 		}
-		f.events(Event{Kind: EventDemand}) // a consumer attaching doesn't count
+		c.Feed([]byte(demand)) // a consumer attaching doesn't count
 		publish(t, c, list("a", "a", "b", "c"))
-		if got := f.take(t); len(got) != 1 || !got[0].Full {
+		if got := f.updates(t); len(got) != 1 || !got[0].Full {
 			t.Fatalf("%+v", got)
 		}
 		publish(t, c, list("b", "a", "b", "c"))
-		f.take(t)
-		f.events(Event{Kind: EventDemand, Resync: true})
+		f.updates(t)
+		c.Feed([]byte(resync))
 	}
 	publish(t, c, list("a", "a", "b", "c"))
 	publish(t, c, list("b", "a", "b", "c"))
 	publish(t, c, list("b", "a", "b", "c"))
-	if got := f.take(t); len(got) != 2 || !got[1].Full {
+	if got := f.updates(t); len(got) != 2 || !got[1].Full {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -184,11 +218,13 @@ func TestActions(t *testing.T) {
 	var got []Action
 	c, f := connected(t, Options{OnAction: func(a Action) { got = append(got, a) }})
 	publish(t, c, list("a", "a", "b"))
-	id := f.take(t)[0].Nodes[3]["id"].(float64)
-	f.events(Event{Kind: EventAction, Node: uint32(id), Action: Action{Name: Click}})
-	f.events(Event{Kind: EventAction, Node: uint32(id), Action: Action{Name: Expand}}) // not offered
-	f.events(Event{Kind: EventAction, Node: 999, Action: Action{Name: Click}})
-	if len(got) != 1 || got[0].Key != "b" || got[0].Name != Click {
+	if id := f.updates(t)[0].Nodes[3]["id"]; id != 4.0 {
+		t.Fatal(id)
+	}
+	c.Feed([]byte("\x1b[?508;4;0;4;1y"))
+	c.Feed([]byte("\x1b[?508;4;0;4;3y")) // expand, which isn't offered
+	c.Feed([]byte("\x1b[?508;4;0;999;1y"))
+	if len(got) != 1 || got[0].Key != "b" || got[0].Name != ActionClick {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -196,21 +232,39 @@ func TestActions(t *testing.T) {
 func TestSuspend(t *testing.T) {
 	c, f := connected(t, Options{})
 	publish(t, c, list("a", "a"))
+	f.take()
 	c.Suspend()
-	if f.sent[len(f.sent)-1].Kind != MessageDisable || c.Wanted() {
-		t.Fatal("not suspended")
+	if out := f.take(); out != disable || c.Wanted() {
+		t.Fatalf("not suspended: %q", out)
 	}
-	f.sent = nil
-	f.events(Event{Kind: EventDemand})
+	c.Feed([]byte(demand))
 	publish(t, c, list("a", "a"))
-	if c.Wanted() || len(f.sent) != 0 {
-		t.Fatal("sent while suspended")
+	if out := f.take(); c.Wanted() || out != "" {
+		t.Fatalf("sent while suspended: %q", out)
 	}
 	c.Resume()
-	f.events(Event{Kind: EventDemand})
+	if out := f.take(); out != "\x1b[?2508h" {
+		t.Fatalf("%q", out)
+	}
+	c.Feed([]byte(demand))
 	publish(t, c, list("a", "a"))
-	if len(f.sent) != 2 || f.sent[0].Kind != MessageEnable || !f.sent[1].Full {
-		t.Fatalf("%+v", f.sent)
+	if got := f.updates(t); len(got) != 1 || !got[0].Full {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAnnounce(t *testing.T) {
+	c, f := connected(t, Options{})
+	_ = c.Announce("Copied\n2 files", "")
+	_ = c.Announce("Disk full", PriorityAssertive)
+	want := []string{`{"text":"Copied 2 files","priority":"polite"}`, `{"text":"Disk full","priority":"assertive"}`}
+	if got := f.payloads(t, "announce"); !slices.Equal(got, want) {
+		t.Fatalf("%s", got)
+	}
+	c.Feed([]byte(idle))
+	_ = c.Announce("Copied", PriorityPolite)
+	if out := f.take(); out != "" {
+		t.Fatalf("announced to no one: %q", out)
 	}
 }
 
@@ -237,6 +291,10 @@ func TestLimits(t *testing.T) {
 	if err := c.Publish(Tree{Root: many}); !errors.Is(err, ErrTooManyNodes) {
 		t.Fatal(err)
 	}
+	same := &Element{Children: []*Element{{Key: "a"}, {Children: []*Element{{Key: "a"}}}}}
+	if err := c.Publish(Tree{Root: same}); !errors.Is(err, ErrDuplicateKey) {
+		t.Fatal(err)
+	}
 	large := &Element{}
 	for range 20 {
 		large.Children = append(large.Children, &Element{Role: RoleTextbox, Value: strings.Repeat("x", maxValue)})
@@ -244,12 +302,12 @@ func TestLimits(t *testing.T) {
 	if err := c.Publish(Tree{Root: large}); !errors.Is(err, ErrTooLarge) {
 		t.Fatal(err)
 	}
-	if got := f.take(t); len(got) != 0 {
+	if got := f.updates(t); len(got) != 0 {
 		t.Fatal("sent a bad tree")
 	}
 	// None of which used up a sequence number.
 	publish(t, c, list("a", "a"))
-	if got := f.take(t); got[0].Seq != 1 {
+	if got := f.updates(t); got[0].Seq != 1 {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -277,11 +335,12 @@ func TestText(t *testing.T) {
 	}
 }
 
-func TestDuplicateAndRelatedKeys(t *testing.T) {
+func TestMissingAndRelatedKeys(t *testing.T) {
 	var c compiler
-	got, err := c.compile(Tree{Root: &Element{Key: "r", Children: []*Element{
-		{Key: "a", LabelledBy: []string{"b", "missing"}}, {Key: "a"}, {Key: "b"}, {}, nil,
-	}}}, 2000)
+	tree := Tree{Root: &Element{Key: "r", Children: []*Element{
+		{Key: "a", LabelledBy: []string{"b", "missing"}}, {Key: "b"}, {}, nil, {},
+	}}}
+	got, err := c.compile(tree, 2000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,6 +350,10 @@ func TestDuplicateAndRelatedKeys(t *testing.T) {
 	want := fmt.Sprintf(`"labelled_by":[%d]`, c.ids["b"])
 	if !strings.Contains(string(got.nodes[c.ids["a"]]), want) {
 		t.Fatalf("%s", got.nodes[c.ids["a"]])
+	}
+	again, _ := c.compile(tree, 2000)
+	if _, changed := again.since(got, 2); changed {
+		t.Fatal("elements without keys didn't stay the same")
 	}
 }
 
@@ -303,10 +366,7 @@ func TestStates(t *testing.T) {
 
 func TestChunks(t *testing.T) {
 	payload := []byte(`{"seq":1,"pad":"` + strings.Repeat("x", 20000) + `"}`)
-	out, err := Message{Kind: MessageUpdate, JSON: payload, Full: true}.sequences(7, 4096, false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := sequences("t=update:f=1", payload, 7, 4096)
 	re := regexp.MustCompile(`^t=update:f=1:i=7:n=(\d+)(:m=1)?$`)
 	var joined string
 	parts := bytes.SplitAfter(out, []byte("\x1b\\"))
@@ -327,121 +387,134 @@ func TestChunks(t *testing.T) {
 	}
 }
 
-// safeBuffer is a terminal's end of the output.
-type safeBuffer struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (s *safeBuffer) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.Write(p)
-}
-
-func (s *safeBuffer) take() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := s.b.String()
-	s.b.Reset()
-	return out
-}
-
-func TestInBand(t *testing.T) {
-	value := base64.StdEncoding.EncodeToString([]byte(`{"value":"héj"}`))
-	input := "j\x1b[A\x1b[?2508;2$y\x1b[?62;c" +
-		"\x1b[?508;1;1;8;1024;10000;3y\x1b[?508;2;1y\x1b[<0;3;4M" +
-		"\x1b[?508;4;1;2;1y\x1b[?508;4;0;9;12;300y\x1b[?508;4;0;9;99y\x1b[?508;9y" +
-		"\x1b]508;t=action:node=6:do=set_value;" + value + "\x1b\\\x1b]11;rgb:0/0/0\x07\x1b[?508;3yk"
+func TestFeed(t *testing.T) {
+	text := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	input := "j\x1b[A" + yes + "\x1b[?508;1;1;8;1024;10000;3y" + demand + "\x1b[<0;3;4M"
+	actions := "\x1b[?508;4;0;2;1y\x1b[?508;4;0;2;12;300y\x1b[?508;4;0;2;99y\x1b[?508;9y" +
+		"\x1b]508;t=action:node=3:do=set_value;" + text(`{"value":"héj"}`) + "\x1b\\" +
+		"\x1b]508;t=action:node=3:do=set_selection;" + text(`{"anchor":1,"focus":2}`) + "\x07" +
+		"\x1b]11;rgb:0/0/0\x07k"
+	tree := Tree{Root: &Element{Key: "root", Children: []*Element{
+		{Key: "go", Role: RoleButton, Actions: []ActionName{ActionClick}, CustomActions: []CustomAction{{ID: 300, Label: "Stage"}}},
+		{Key: "query", Role: RoleSearchbox, Actions: []ActionName{ActionSetValue, ActionSetSelection}},
+	}}}
+	want := []Action{
+		{Key: "go", Name: ActionClick},
+		{Key: "go", Name: ActionCustom, CustomID: 300},
+		{Key: "query", Name: ActionSetValue, Value: "héj"},
+		{Key: "query", Name: ActionSetSelection, Selection: Selection{1, 2}},
+	}
 	// However it's split.
-	for _, size := range []int{1, 7, len(input)} {
-		var out safeBuffer
-		var got []Event
-		b := NewInBand(&out)
-		b.TextActions = true
-		b.Start(func(e Event) { got = append(got, e) })
-		if out.take() != Query+"\x1b[c" {
-			t.Fatal("no query")
+	for _, size := range []int{1, 7, 1000} {
+		out := &screen{}
+		var got []Action
+		demands := 0
+		c := New(out, Options{
+			Name: "x", TextActions: true, SkipDrain: true,
+			OnDemand: func() { demands++ },
+			OnAction: func(a Action) { got = append(got, a) },
+		})
+		feed := func(input string) {
+			for rest := input; rest != ""; {
+				n := min(size, len(rest))
+				if c.Feed([]byte(rest[:n])) {
+					t.Fatalf("size %d: took %q for its own", size, rest[:n])
+				}
+				rest = rest[n:]
+			}
 		}
-		for rest := input; rest != ""; {
-			n := min(size, len(rest))
-			b.Feed([]byte(rest[:n]))
-			rest = rest[n:]
-		}
-		var kinds []EventKind
-		for _, e := range got {
-			kinds = append(kinds, e.Kind)
-		}
-		want := []EventKind{EventConnected, EventCapabilities, EventDemand, EventAction, EventAction, EventAction, EventIdle}
-		if fmt.Sprint(kinds) != fmt.Sprint(want) {
-			t.Fatalf("size %d: %v", size, kinds)
-		}
-		if got[1].Capabilities != (Capabilities{1, 8192, 1 << 20, 10000, 3}) {
-			t.Fatalf("%+v", got[1].Capabilities)
-		}
-		if got[3].Node != 1<<16|2 || got[3].Action.Name != Click || got[4].Action.CustomID != 300 {
-			t.Fatalf("%+v", got)
-		}
-		if !got[2].Resync {
-			t.Fatal("not a resync")
-		}
-		if got[5].Node != 6 || got[5].Action.Value != "héj" {
-			t.Fatalf("%+v", got[5])
-		}
-		_ = b.Send(Message{Kind: MessageEnable, Actions: true, TextActions: true})
-		if s := out.take(); s != "\x1b[?2508h\x1b[?2509h\x1b[?2510h" {
+		c.Start()
+		feed(input)
+		if s := out.take(); s != query+fence+"\x1b[?2508h\x1b[?2509h\x1b[?2510h" {
 			t.Fatalf("%q", s)
 		}
+		if demands != 1 || c.limits != (capabilities{8192, 1 << 20, 10000}) {
+			t.Fatalf("%d demands, %+v", demands, c.limits)
+		}
+		publish(t, c, tree)
+		feed(actions)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("size %d: %+v", size, got)
+		}
 	}
 }
 
-func TestInBandUnsupported(t *testing.T) {
-	for _, answer := range []string{"\x1b[?62;c", "\x1b[?2508;0$y\x1b[?62;c", "\x1b[?2508;4$y"} {
-		b := NewInBand(&safeBuffer{})
-		b.Start(func(Event) { t.Error("event") })
-		b.Feed([]byte(answer))
-		select {
-		case <-b.Decided():
-		default:
-			t.Fatalf("%q: undecided", answer)
+func TestFeedReportsItsOwn(t *testing.T) {
+	c := New(&screen{}, Options{})
+	for input, own := range map[string]bool{
+		demand:                         true,
+		demand + idle:                  true,
+		"\x1b[?2508;2$y":               true,
+		"\x1b[?508;9y":                 true,
+		"\x1b]508;t=x;\x1b\\":          true,
+		"":                             false,
+		"j":                            false,
+		"j" + demand:                   false,
+		demand + "j":                   false,
+		demand + "\x1b":                false,
+		demand + "j" + demand:          false,
+		"\x1b" + demand:                false,
+		"\x1b[?62;c":                   false,
+		"\x1b[?2026;2$y":               false,
+		"\x1b]11;rgb:0/0/0\x07":        false,
+		"\x1b]508;t=x;" + "\x1b[?62;c": false,
+	} {
+		if got := c.Feed([]byte(input)); got != own {
+			t.Errorf("%q: %v", input, got)
 		}
-		if b.Supported() || !errors.Is(b.Send(Message{Kind: MessageClear}), ErrNotConnected) {
+		c.Feed([]byte("\x18"))
+	}
+}
+
+func TestUnsupported(t *testing.T) {
+	for _, answer := range []string{"\x1b[?62;c", "\x1b[?2508;0$y\x1b[?62;c", "\x1b[?2508;4$y"} {
+		out := &screen{}
+		c := New(out, Options{OnDemand: func() { t.Error("demand") }})
+		c.Start()
+		if _, answered := c.Supported(); answered {
+			t.Fatal("answered already")
+		}
+		out.take()
+		c.Feed([]byte(answer + demand))
+		if supported, answered := c.Supported(); supported || !answered {
 			t.Fatalf("%q", answer)
 		}
+		publish(t, c, list("a", "a"))
+		_ = c.Announce("x", PriorityPolite)
+		c.Close()
+		if s := out.take(); s != "" {
+			t.Fatalf("%q: wrote %q", answer, s)
+		}
 	}
 }
 
-func TestInBandAlreadyAsked(t *testing.T) {
-	var out safeBuffer
-	var got []Event
-	b := NewInBand(&out)
-	b.SkipQuery = true
-	b.Start(func(e Event) { got = append(got, e) })
-	if len(got) != 1 || got[0].Kind != EventConnected || !b.Supported() {
-		t.Fatalf("%+v", got)
+func TestAlreadyAsked(t *testing.T) {
+	out := &screen{}
+	c := New(out, Options{SkipQuery: true})
+	c.Start()
+	if supported, _ := c.Supported(); !supported {
+		t.Fatal("no session")
 	}
-	if s := out.take(); s != "" {
-		t.Fatalf("asked again: %q", s)
+	if s := out.take(); s != "\x1b[?2508h" {
+		t.Fatalf("%q", s)
 	}
-	<-b.Decided()
 }
 
 func FuzzFeed(f *testing.F) {
 	f.Add([]byte("\x1b[?508;4;1;2;1y\x1b]508;t=action:node=6:do=set_value;e30\x1b\\"))
 	f.Fuzz(func(t *testing.T, input []byte) {
-		b := NewInBand(&safeBuffer{})
-		b.Start(func(Event) {})
-		b.Feed([]byte("\x1b[?2508;1$y"))
-		b.Feed(input)
+		c := New(&screen{}, Options{OnAction: func(Action) {}})
+		c.Start()
+		c.Feed([]byte(yes))
+		c.Feed(input)
 	})
 }
 
 func TestDrain(t *testing.T) {
-	var out safeBuffer
-	b := NewInBand(&out)
-	c := New(b, Options{Name: "t"})
+	out := &screen{}
+	c := New(out, Options{Name: "t"})
 	c.Start()
-	b.Feed([]byte("\x1b[?2508;2$y\x1b[?62;c"))
+	c.Feed([]byte(yes))
 	out.take()
 	done := make(chan struct{})
 	go func() {
@@ -449,13 +522,13 @@ func TestDrain(t *testing.T) {
 		close(done)
 	}()
 	deadline := time.Now().Add(time.Second)
-	for !strings.Contains(out.String(), "\x1b[c") {
+	for !strings.Contains(out.String(), fence) {
 		if time.Now().After(deadline) {
 			t.Fatal("no fence")
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if s := out.take(); s != "\x1b[?2508l\x1b[c" {
+	if s := out.take(); s != disable+fence {
 		t.Fatalf("%q", s)
 	}
 	select {
@@ -463,7 +536,7 @@ func TestDrain(t *testing.T) {
 		t.Fatal("closed before the fence was answered")
 	case <-time.After(20 * time.Millisecond):
 	}
-	b.Feed([]byte("\x1b[?508;2y\x1b[?62;c"))
+	c.Feed([]byte(demand + "\x1b[?62;c"))
 	select {
 	case <-done:
 	case <-time.After(500 * time.Millisecond):
@@ -471,8 +544,16 @@ func TestDrain(t *testing.T) {
 	}
 }
 
-func (s *safeBuffer) String() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.String()
+func TestFormat(t *testing.T) {
+	want := `group
+  listbox "Files"
+    option "a" [click]
+    option "b" selected [click] *`
+	if got := Format(list("b", "a", "b")); got != want {
+		t.Fatalf("%s", got)
+	}
+	secret := Format(Tree{Root: &Element{Role: RoleTextbox, Label: "Key", Value: "hunter2", Protected: true}})
+	if secret != `textbox "Key" value="" protected` {
+		t.Fatalf("%s", secret)
+	}
 }
