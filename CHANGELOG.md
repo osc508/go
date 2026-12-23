@@ -1,0 +1,35 @@
+# Changelog
+
+The protocol is a draft, so expect breaking changes in 0.x releases.
+
+## [0.1.3](https://github.com/osc508/go/releases/tag/v0.1.3) - 2026-12-23
+
+- A terminal that asked again about the same rejected update was counted each time, so after a few retries your program could end up sending its whole tree every time. It counts once now.
+- `Client.Clear` is new. It says that there's no tree right now, such as on a screen your program can't describe yet, without ending the session.
+- Regions without rows and cursors outside the region aren't sent.
+- Actions with invalid text or negative offsets are ignored, instead of being passed on.
+- `Format` writes the tree as it's sent, and includes `num` and empty fields. Tests that compare its output may need updating.
+- A request for a tree with an empty reason is no longer ignored.
+- Actions for ids that no element can have are ignored.
+
+It follows [draft 0.3.18 of the spec](https://osc508.github.io/spec/).
+
+## [0.1.2](https://github.com/osc508/go/releases/tag/v0.1.2) - 2026-12-22
+
+- A combobox that only opens a menu no longer sends an empty value, so terminals don't take it for a text field.
+- If your program has a combobox that the user types in, give it a `Selection` or offer `ActionSetValue`. Without one of those, an empty one looks like it only opens a menu.
+
+## [0.1.1](https://github.com/osc508/go/releases/tag/v0.1.1) - 2026-12-22
+
+- Two elements with the same key are no longer an error. The second one is named after its place in the tree, so the rest of the tree still gets through. `ErrDuplicateKey` is deprecated.
+- The client no longer decides that the terminal doesn't support OSC 508 when a reply to someone else's request arrives first.
+- `Suspend` and `Close` wait for every reply that's still to come, so none of them end up in the shell.
+- Numbers that terminals refuse are left out, such as NaN and negative positions.
+- Empty text fields now say that they're empty.
+- Text that a screen reader or agent puts in a field no longer has control characters in it. Line breaks and tabs stay if the field is multiline.
+
+It follows [draft 0.3.13 of the spec](https://osc508.github.io/spec/).
+
+## [0.1.0](https://github.com/osc508/go/releases/tag/v0.1.0) - 2026-12-22
+
+The first release. It follows [draft 0.3.12 of the spec](https://osc508.github.io/spec/).
