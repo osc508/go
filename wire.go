@@ -21,6 +21,9 @@ const query = "\x1b[?2508$p"
 // before it means no (§6.1), and its answer to this one comes last (§6.6).
 const fence = "\x1b[c"
 
+// clearTree says that there's no tree right now (§4).
+const clearTree = "\x1b]508;t=clear\x1b\\"
+
 // disable ends a session.
 const disable = "\x1b[?2508l"
 

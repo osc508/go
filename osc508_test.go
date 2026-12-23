@@ -254,6 +254,41 @@ func TestSuspend(t *testing.T) {
 	}
 }
 
+func TestClear(t *testing.T) {
+	c, f := connected(t, Options{})
+	f.take()
+	clears := func(want string) {
+		t.Helper()
+		if err := c.Clear(); err != nil {
+			t.Fatal(err)
+		}
+		if out := f.take(); out != want {
+			t.Fatalf("%q", out)
+		}
+	}
+	clears("") // there's no tree yet
+	publish(t, c, list("a", "a", "b", "c"))
+	publish(t, c, list("b", "a", "b", "c"))
+	f.take()
+	c.Feed([]byte(demand)) // the terminal still has the old one
+	clears("\x1b]508;t=clear\x1b\\")
+	clears("")
+	if !c.Wanted() {
+		t.Fatal("the session ended")
+	}
+	publish(t, c, list("b", "a", "b", "c"))
+	if got := f.updates(t); len(got) != 1 || !got[0].Full || got[0].Seq != 3 {
+		t.Fatalf("%+v", got)
+	}
+	c.Feed([]byte(idle))
+	clears("") // no one wants trees
+	c.Suspend()
+	c.Resume()
+	c.Feed([]byte(demand))
+	f.take()
+	clears("") // a new session has none
+}
+
 func TestAnnounce(t *testing.T) {
 	c, f := connected(t, Options{})
 	_ = c.Announce("Copied\n2 files", "")

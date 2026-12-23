@@ -72,7 +72,9 @@ type Client struct {
 	ids        compiler
 	// sent is the tree the terminal has, or nil if it needs a full one.
 	sent *compiled
-	seq  uint64
+	// shown is whether the terminal may have a tree, even if it needs a full one.
+	shown bool
+	seq   uint64
 	// group is the last message's (§3.3).
 	group int
 	// sinceFull counts incremental updates since the last full one.
@@ -256,11 +258,31 @@ func (c *Client) Publish(tree Tree) error {
 	}
 	c.seq++
 	c.sent = next
+	c.shown = true
 	if u.Full {
 		c.sinceFull = 0
 	} else {
 		c.sinceFull++
 	}
+	return nil
+}
+
+// Clear says that there's no tree right now, such as on a screen the program
+// can't describe yet (§4). Consumers go back to the terminal's text, and the
+// session goes on, so publish a tree again when there is one. It does nothing if
+// the terminal has no tree, or if no one wants trees.
+func (c *Client) Clear() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.wanted.Load() || !c.shown {
+		return nil
+	}
+	if _, err := io.WriteString(c.out, clearTree); err != nil {
+		return err
+	}
+	c.sent = nil
+	c.shown = false
+	c.sinceFull = 0
 	return nil
 }
 
@@ -348,6 +370,7 @@ func (c *Client) end() {
 	}
 	c.wanted.Store(false)
 	c.sent = nil
+	c.shown = false
 	c.limits = minimumCapabilities
 	c.sinceFull = 0
 	c.resyncs = 0
