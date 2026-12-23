@@ -2,11 +2,12 @@ package osc508
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
-// Format writes a tree out for a test to compare, one element to a line, without
-// a terminal (§11.5):
+// Format writes a tree out as it would be sent, for a test to compare, one
+// element to a line, without a terminal (§11.5):
 //
 //	group "Files"
 //	  option "main.go" selected 1/2 [click] *
@@ -20,11 +21,8 @@ func Format(tree Tree) string {
 		if e == nil {
 			return
 		}
-		role := e.Role
-		if role == "" {
-			role = RoleGeneric
-		}
-		parts := []string{string(role)}
+		n := wire(e)
+		parts := []string{string(n.Role)}
 		add := func(show bool, format string, args ...any) {
 			if show {
 				parts = append(parts, fmt.Sprintf(format, args...))
@@ -34,42 +32,45 @@ func Format(tree Tree) string {
 			data, _ := encode(s)
 			return string(data)
 		}
-		value := e.Value
-		if e.Protected {
-			value = ""
+		add(n.Label != "", "%s", quote(n.Label))
+		if n.Value != nil {
+			add(true, "value=%s", quote(*n.Value))
+		} else {
+			add(e.Value != "" && n.Protected, `value=""`)
 		}
-		add(e.Label != "", "%s", quote(e.Label))
-		add(e.Value != "", "value=%s", quote(value))
-		add(e.Placeholder != "", "placeholder=%s", quote(e.Placeholder))
-		add(e.Description != "", "(%s)", e.Description)
-		add(e.Selected == True, "selected")
-		add(e.Checked != Unset, "checked=%s", e.Checked)
-		add(e.Pressed != Unset, "pressed=%s", e.Pressed)
-		add(e.Expanded == True, "expanded")
-		add(e.Expanded == False, "collapsed")
-		add(e.Busy, "busy")
-		add(e.Disabled, "disabled")
-		add(e.Required, "required")
-		add(e.Invalid, "invalid")
-		add(e.Protected, "protected")
-		add(e.Multiselectable, "multiselectable")
-		add(e.ReadOnly, "readonly")
-		add(e.Level > 0, "level=%d", e.Level)
-		if e.Pos > 0 {
+		add(n.Placeholder != "", "placeholder=%s", quote(n.Placeholder))
+		add(n.Description != "", "(%s)", n.Description)
+		add(n.Selected == True, "selected")
+		add(n.Checked != Unset, "checked=%s", n.Checked)
+		add(n.Pressed != Unset, "pressed=%s", n.Pressed)
+		add(n.Expanded == True, "expanded")
+		add(n.Expanded == False, "collapsed")
+		add(n.Busy, "busy")
+		add(n.Disabled, "disabled")
+		add(n.Required, "required")
+		add(n.Invalid, "invalid")
+		add(n.Protected, "protected")
+		add(n.Multiselectable, "multiselectable")
+		add(n.ReadOnly, "readonly")
+		add(n.Level > 0, "level=%d", n.Level)
+		if n.Num != nil {
+			add(true, "num=%s", strconv.FormatFloat(*n.Num, 'f', -1, 64))
+		}
+		if n.Pos > 0 {
 			size := "?"
-			if e.Size > 0 {
-				size = fmt.Sprint(e.Size)
+			if n.Size > 0 {
+				size = fmt.Sprint(n.Size)
 			}
-			add(true, "%d/%s", e.Pos, size)
+			add(true, "%d/%s", n.Pos, size)
 		}
-		if e.Selection != nil {
-			add(true, "caret=%d", e.Selection.Focus)
+		if n.Selection != nil {
+			add(true, "caret=%d", n.Selection.Focus)
 		}
 		var actions []string
-		for _, action := range e.Actions {
+		for _, action := range n.Actions {
 			actions = append(actions, string(action))
 		}
-		for _, action := range e.CustomActions {
+		for _, action := range n.CustomActions {
 			actions = append(actions, action.Label)
 		}
 		add(len(actions) > 0, "[%s]", strings.Join(actions, ", "))

@@ -661,3 +661,55 @@ func TestFormat(t *testing.T) {
 		t.Fatalf("%s", secret)
 	}
 }
+
+func TestRepeatedDemandsForOneUpdateCountOnce(t *testing.T) {
+	c, f := connected(t, Options{})
+	publish(t, c, list("a", "a", "b", "c"))
+	publish(t, c, list("b", "a", "b", "c"))
+	for range resyncsBeforeFull + 1 {
+		c.Feed([]byte(resync))
+	}
+	publish(t, c, list("a", "a", "b", "c"))
+	publish(t, c, list("b", "a", "b", "c"))
+	if got := f.updates(t); len(got) != 4 || got[3].Full {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestForgetsIdsThatAreGone(t *testing.T) {
+	var c compiler
+	for i := range 6000 {
+		if _, err := c.compile(list("", "kept", strconv.Itoa(i)), 2000); err != nil {
+			t.Fatal(err)
+		}
+		if len(c.ids) > 4096+4*4 {
+			t.Fatalf("%d ids", len(c.ids))
+		}
+	}
+	if c.ids["app"] != 1 || c.ids["kept"] != 3 {
+		t.Fatal("an element that stayed has a new id")
+	}
+}
+
+func TestStopsWaitingForATerminalThatNeverAnswers(t *testing.T) {
+	c := New(&screen{}, Options{})
+	c.Start()
+	c.Feed([]byte(yes))
+	start := time.Now()
+	c.Close()
+	if waited := time.Since(start); waited < drainTimeout || waited > drainTimeout+5*time.Second {
+		t.Fatal(waited)
+	}
+	c.Close() // and doesn't wait again
+	if waited := time.Since(start); waited > 2*drainTimeout {
+		t.Fatal(waited)
+	}
+}
+
+func TestStateNames(t *testing.T) {
+	for state, name := range map[State]string{Unset: "unset", False: "false", True: "true", Mixed: "mixed"} {
+		if state.String() != name {
+			t.Errorf("%s isn't %s", state, name)
+		}
+	}
+}

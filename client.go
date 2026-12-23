@@ -174,6 +174,8 @@ func (c *Client) receive(seq sequence) func() {
 		if e.resync && c.wanted.Load() && c.sinceFull > 0 {
 			c.resyncs++
 		}
+		// The terminal can ask again about the same one, which counts once.
+		c.sinceFull = 0
 		c.sent = nil
 		c.wanted.Store(true)
 		return c.options.OnDemand

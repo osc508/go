@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"math"
 	"strconv"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // modeTrees is the DEC private mode of a session.
@@ -163,6 +166,8 @@ func (s sequence) event() (event, bool) {
 	return event{}, false
 }
 
+// textAction reads a text action. It has to come in one piece, as every known
+// terminal sends it.
 func (s sequence) textAction() (event, bool) {
 	body, ok := strings.CutPrefix(s.body, "508;")
 	if !ok {
@@ -171,6 +176,8 @@ func (s sequence) textAction() (event, bool) {
 	params, payload, _ := strings.Cut(body, ";")
 	var kind, do string
 	var id uint64
+	// Whether this is the first chunk and the last, and so all of them (§3.3).
+	first, last := true, true
 	for _, pair := range strings.Split(params, ":") {
 		key, value, _ := strings.Cut(pair, "=")
 		switch key {
@@ -179,15 +186,22 @@ func (s sequence) textAction() (event, bool) {
 		case "do":
 			do = value
 		case "node":
-			id, _ = strconv.ParseUint(value, 10, 32)
+			id = 0
+			if n, err := strconv.ParseUint(value, 10, 32); err == nil {
+				id = n
+			}
+		case "n":
+			first = value == "0"
+		case "m":
+			last = value != "1"
 		}
 	}
-	if kind != "action" || id == 0 {
+	if kind != "action" || id == 0 || !first || !last {
 		return event{}, false
 	}
 	raw, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(payload, "="))
 	var data actionData
-	if err != nil || json.Unmarshal(raw, &data) != nil {
+	if err != nil || !utf8.Valid(raw) || halfSurrogate(raw) || json.Unmarshal(raw, &data) != nil {
 		return event{}, false
 	}
 	action, ok := data.action(ActionName(do))
@@ -307,8 +321,8 @@ func (s *scanner) add(b byte) {
 type actionData struct {
 	Value  *string  `json:"value"`
 	Num    *float64 `json:"num"`
-	Anchor *int     `json:"anchor"`
-	Focus  *int     `json:"focus"`
+	Anchor *float64 `json:"anchor"`
+	Focus  *float64 `json:"focus"`
 }
 
 // action is false if what the action needs is missing.
@@ -319,10 +333,44 @@ func (d actionData) action(name ActionName) (Action, bool) {
 		a.Value = *d.Value
 	case name == ActionSetValue && d.Num != nil:
 		a.Num = d.Num
-	case name == ActionSetSelection && d.Anchor != nil && d.Focus != nil:
-		a.Selection = Selection{*d.Anchor, *d.Focus}
+	case name == ActionSetSelection && isOffset(d.Anchor) && isOffset(d.Focus):
+		a.Selection = Selection{int(*d.Anchor), int(*d.Focus)}
 	default:
 		return Action{}, false
 	}
 	return a, true
+}
+
+// isOffset reports whether a number is whole and from 0, however it's written:
+// 2.0 is, and 1.5 isn't (§8.6).
+func isOffset(f *float64) bool {
+	return f != nil && *f >= 0 && *f <= math.MaxInt32 && *f == math.Trunc(*f)
+}
+
+// halfSurrogate reports whether JSON has an escape for one half of a surrogate
+// pair without the other. That isn't text, but json.Unmarshal replaces it.
+func halfSurrogate(data []byte) bool {
+	unit := func(at int) rune {
+		if len(data) < at+6 || data[at] != '\\' || data[at+1] != 'u' {
+			return -1
+		}
+		n, err := strconv.ParseUint(string(data[at+2:at+6]), 16, 16)
+		if err != nil {
+			return -1
+		}
+		return rune(n)
+	}
+	for i := 0; i < len(data); i++ {
+		if data[i] != '\\' {
+			continue
+		}
+		if r := unit(i); r >= 0 && utf16.IsSurrogate(r) {
+			if utf16.DecodeRune(r, unit(i+6)) == utf8.RuneError {
+				return true
+			}
+			i += 6
+		}
+		i++ // what's escaped
+	}
+	return false
 }

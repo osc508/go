@@ -118,10 +118,6 @@ func (c *compiler) id(key string) uint32 {
 		c.ids = map[string]uint32{}
 	}
 	c.next++
-	if c.next == 0 { // 2³² ids later
-		c.next = 1
-		clear(c.ids)
-	}
 	c.ids[key] = c.next
 	return c.next
 }
@@ -143,8 +139,9 @@ func (c *compiler) compile(tree Tree, maxNodes int) (*compiled, error) {
 		out.presentation = PresentationReplace
 	}
 	if tree.Region != nil {
-		region := Region{Rows: max(tree.Region.Rows, 0), Cursor: index(tree.Region.Cursor)}
-		out.region, _ = json.Marshal(region)
+		if region := tree.Region.bounded(); region != nil {
+			out.region, _ = json.Marshal(region)
+		}
 	}
 
 	// Ids first, because relationships can point forwards.
@@ -160,10 +157,10 @@ func (c *compiler) compile(tree Tree, maxNodes int) (*compiled, error) {
 		switch {
 		case depth > maxDepth:
 			return 0, ErrTooDeep
-		case len(all) >= maxNodes:
-			return 0, ErrTooManyNodes
 		case len(e.Children) > maxChildren:
 			return 0, ErrTooManyChildren
+		case len(all) >= maxNodes:
+			return 0, ErrTooManyNodes
 		}
 		key := e.Key
 		if key == "" {
@@ -265,7 +262,6 @@ func wire(e *Element) node {
 		Description: clean(e.Description, maxText, false),
 		Placeholder: clean(e.Placeholder, maxText, false),
 		Lang:        clean(e.Lang, maxText, false),
-		Actions:     slices.Clone(e.Actions),
 		Selected:    e.Selected,
 		Checked:     e.Checked,
 		Expanded:    e.Expanded,
@@ -287,6 +283,11 @@ func wire(e *Element) node {
 	}
 	if n.Role == "" {
 		n.Role = RoleGeneric
+	}
+	for _, a := range e.Actions {
+		if a != ActionCustom { // CustomActions says that (§9.1)
+			n.Actions = append(n.Actions, a)
+		}
 	}
 	for _, a := range e.CustomActions {
 		if a.ID >= 1 && a.ID <= 65535 && len(n.CustomActions) < maxCustomActions {
@@ -340,14 +341,30 @@ func index(i *int) *int {
 	return i
 }
 
+// bounded is a region that terminals take (§8.6). One without rows is no region,
+// and a cursor outside it is on the last row.
+func (r *Region) bounded() *Region {
+	if r.Rows <= 0 {
+		return nil
+	}
+	cursor := index(r.Cursor)
+	if cursor != nil && *cursor >= r.Rows {
+		cursor = nil
+	}
+	return &Region{Rows: r.Rows, Cursor: cursor}
+}
+
 // cells is the part of the bounds that isn't above or to the left of the screen
-// (§7.5).
+// (§7.5), in numbers that terminals take.
 func (b *Bounds) cells() *Bounds {
 	if b == nil {
 		return nil
 	}
 	col, row := max(b.Col, 0), max(b.Row, 0)
-	return &Bounds{Col: col, Row: row, Cols: max(b.Col+b.Cols-col, 0), Rows: max(b.Row+b.Rows-row, 0)}
+	fit := func(i int) int { return min(max(i, 0), maxCell) }
+	return &Bounds{
+		Col: fit(col), Row: fit(row), Cols: fit(b.Col + b.Cols - col), Rows: fit(b.Row + b.Rows - row),
+	}
 }
 
 // typed is text for the program to put in an element, without control characters
