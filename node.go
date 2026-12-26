@@ -21,10 +21,6 @@ var (
 	ErrTooManyNodes    = errors.New("osc508: the tree has more nodes than the terminal takes")
 	ErrTooManyChildren = errors.New("osc508: an element has more than 2000 children")
 	ErrTooLarge        = errors.New("osc508: the update is larger than the terminal takes")
-
-	// Deprecated: a second element with the same key is named after its place
-	// instead.
-	ErrDuplicateKey = errors.New("osc508: two elements have the same key")
 )
 
 // node is an element as it goes on the wire (§7.3).
