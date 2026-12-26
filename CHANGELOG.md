@@ -2,6 +2,14 @@
 
 The protocol is a draft, so expect breaking changes in 0.x releases.
 
+## [0.2.0](https://github.com/osc508/go/releases/tag/v0.2.0) - 2026-12-26
+
+- **Breaking:** `ErrDuplicateKey` is gone. Nothing has returned it since 0.1.1.
+- A region of more than 65535 rows isn't sent, because terminals ignore it.
+- The error messages have the same wording as the other libraries.
+
+It follows [draft 0.3.19 of the spec](https://osc508.github.io/spec/).
+
 ## [0.1.3](https://github.com/osc508/go/releases/tag/v0.1.3) - 2026-12-23
 
 - A terminal that asked again about the same rejected update was counted each time, so after a few retries your program could end up sending its whole tree every time. It counts once now.
