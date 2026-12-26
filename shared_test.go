@@ -15,7 +15,7 @@ import (
 //go:embed testdata/replies.json
 var replies []byte
 
-func TestSharedExamples(t *testing.T) {
+func TestSharedReplies(t *testing.T) {
 	var examples []struct {
 		Name   string
 		Node   struct{ Multiline bool }

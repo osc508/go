@@ -19,8 +19,9 @@ type Options struct {
 	// that calls [Client.Feed]. Pass the action to the program's own event
 	// loop. If it's nil, the terminal isn't told that actions are welcome.
 	OnAction func(Action)
-	// TextActions says the program's input parser skips OSC sequences it
-	// doesn't know. If not, text actions aren't asked for (§9.3).
+	// TextActions says that OSC sequences in the program's input reach
+	// [Client.Feed], and that its own input parser doesn't take them for typing.
+	// If not, text actions aren't asked for (§9.3).
 	TextActions bool
 	// SkipQuery says that the program has asked whether the terminal supports
 	// the protocol itself, and been told that it does. Start then begins the

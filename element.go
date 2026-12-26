@@ -93,6 +93,7 @@ func (s State) String() string {
 	return [...]string{"unset", "false", "true", "mixed"}[s]
 }
 
+// MarshalJSON writes true, false or "mixed".
 func (s State) MarshalJSON() ([]byte, error) {
 	switch s {
 	case True:
@@ -104,6 +105,7 @@ func (s State) MarshalJSON() ([]byte, error) {
 	}
 }
 
+// UnmarshalJSON reads what MarshalJSON writes.
 func (s *State) UnmarshalJSON(data []byte) error {
 	if string(data) == `"mixed"` {
 		*s = Mixed
@@ -157,10 +159,12 @@ type Bounds struct {
 	Col, Row, Cols, Rows int
 }
 
+// MarshalJSON writes [col, row, cols, rows].
 func (b Bounds) MarshalJSON() ([]byte, error) {
 	return json.Marshal([4]int{b.Col, b.Row, b.Cols, b.Rows})
 }
 
+// UnmarshalJSON reads what MarshalJSON writes.
 func (b *Bounds) UnmarshalJSON(data []byte) error {
 	var a [4]int
 	if err := json.Unmarshal(data, &a); err != nil {
@@ -200,10 +204,11 @@ type Element struct {
 	Expanded State
 	Pressed  State
 
-	Busy            bool
-	Disabled        bool
-	Required        bool
-	Invalid         bool
+	Busy     bool
+	Disabled bool
+	Required bool
+	Invalid  bool
+	// Protected is for a secret. Its value is never sent (§12.3).
 	Protected       bool
 	Multiline       bool
 	Multiselectable bool
@@ -216,7 +221,8 @@ type Element struct {
 	Pos, Size  int
 	Level      int
 	Rows, Cols int
-	Row, Col   *int
+	// Row and Col are 0-based.
+	Row, Col *int
 
 	Live      Live
 	Selection *Selection
@@ -282,7 +288,7 @@ const (
 	ActionSetSelection    ActionName = "set_selection"
 )
 
-// numericActions are the actions in-band terminals send as numbers, from 1.
+// numericActions are the actions terminals send as numbers, from 1 (§9.1).
 var numericActions = [...]ActionName{
 	ActionClick, ActionFocus, ActionExpand, ActionCollapse, ActionIncrement, ActionDecrement,
 	ActionScrollIntoView, ActionScrollUp, ActionScrollDown, ActionShowContextMenu, ActionDismiss, ActionCustom,

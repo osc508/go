@@ -19,6 +19,8 @@ The module is `github.com/osc508/go` and the package is `osc508`:
 go get github.com/osc508/go
 ```
 
+The protocol is a draft, so expect breaking changes in 0.x releases.
+
 The [API documentation](https://osc508.github.io/go/) covers every type.
 
 ```go
@@ -55,8 +57,6 @@ if client.Wanted() {
 	}
 }
 ```
-
-The protocol is a draft, so expect breaking changes in 0.x releases.
 
 ## Handling input
 

@@ -434,6 +434,12 @@ func TestNumbers(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0], want) {
 		t.Fatalf("%s", got)
 	}
+
+	// More rows than a terminal can have is no region.
+	publish(t, c, Tree{Root: &Element{Role: RoleGroup}, Region: &Region{Rows: 65536}})
+	if got := f.payloads(t, "update"); !strings.Contains(got[len(got)-1], `"region":null`) {
+		t.Fatalf("%s", got)
+	}
 }
 
 func TestSetValue(t *testing.T) {

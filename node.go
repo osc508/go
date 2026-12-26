@@ -16,11 +16,11 @@ import (
 // Why a tree can't be sent. These are bugs in the program: the terminal would
 // turn the tree down too.
 var (
-	ErrNoRoot          = errors.New("osc508: tree has no root")
-	ErrTooDeep         = errors.New("osc508: tree is more than 64 levels deep")
-	ErrTooManyNodes    = errors.New("osc508: tree has more nodes than the terminal takes")
+	ErrNoRoot          = errors.New("osc508: the tree has no root")
+	ErrTooDeep         = errors.New("osc508: the tree is more than 64 levels deep")
+	ErrTooManyNodes    = errors.New("osc508: the tree has more nodes than the terminal takes")
 	ErrTooManyChildren = errors.New("osc508: an element has more than 2000 children")
-	ErrTooLarge        = errors.New("osc508: update is larger than the terminal takes")
+	ErrTooLarge        = errors.New("osc508: the update is larger than the terminal takes")
 
 	// Deprecated: a second element with the same key is named after its place
 	// instead.
@@ -79,7 +79,6 @@ type node struct {
 
 // update is an update's payload (§8.1).
 type update struct {
-	Type         string            `json:"t,omitzero"`
 	Seq          uint64            `json:"seq"`
 	Full         bool              `json:"full,omitzero"`
 	Root         uint32            `json:"root,omitzero"`
@@ -341,10 +340,11 @@ func index(i *int) *int {
 	return i
 }
 
-// bounded is a region that terminals take (§8.6). One without rows is no region,
-// and a cursor outside it is on the last row.
+// bounded is a region that terminals take (§8.6). One without rows, or with more
+// than a terminal can have, is no region, and a cursor outside it is on the last
+// row.
 func (r *Region) bounded() *Region {
-	if r.Rows <= 0 {
+	if r.Rows <= 0 || r.Rows > maxCells {
 		return nil
 	}
 	cursor := index(r.Cursor)
@@ -361,7 +361,7 @@ func (b *Bounds) cells() *Bounds {
 		return nil
 	}
 	col, row := max(b.Col, 0), max(b.Row, 0)
-	fit := func(i int) int { return min(max(i, 0), maxCell) }
+	fit := func(i int) int { return min(max(i, 0), maxCells) }
 	return &Bounds{
 		Col: fit(col), Row: fit(row), Cols: fit(b.Col + b.Cols - col), Rows: fit(b.Row + b.Rows - row),
 	}

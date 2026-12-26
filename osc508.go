@@ -100,7 +100,8 @@ const (
 	maxText          = 1024
 	maxValue         = 16 * 1024
 	maxCustomActions = 16
-	maxCell          = 65535
+	// maxCells is the most columns or rows a terminal can have.
+	maxCells = 65535
 )
 
 // capabilities is what the terminal can take (§5.1).
