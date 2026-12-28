@@ -211,8 +211,8 @@ type Element struct {
 	Disabled bool
 	Required bool
 	Invalid  bool
-	// Protected is for a secret. Its value is never sent (§12.3).
-	Protected       bool
+	// Secret marks a secret, such as a password. Its value is never sent (§12.3).
+	Secret          bool
 	Multiline       bool
 	Multiselectable bool
 	ReadOnly        bool

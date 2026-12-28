@@ -36,7 +36,7 @@ func Format(tree Tree) string {
 		if n.Value != nil {
 			add(true, "value=%s", quote(*n.Value))
 		} else {
-			add(e.Value != "" && n.Protected, `value=""`)
+			add(e.Value != "" && n.Secret, `value=""`)
 		}
 		add(n.Placeholder != "", "placeholder=%s", quote(n.Placeholder))
 		add(n.Description != "", "(%s)", n.Description)
@@ -49,7 +49,7 @@ func Format(tree Tree) string {
 		add(n.Disabled, "disabled")
 		add(n.Required, "required")
 		add(n.Invalid, "invalid")
-		add(n.Protected, "protected")
+		add(n.Secret, "secret")
 		add(n.Multiselectable, "multiselectable")
 		add(n.ReadOnly, "readonly")
 		add(n.Level > 0, "level=%d", n.Level)

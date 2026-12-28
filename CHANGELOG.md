@@ -2,6 +2,13 @@
 
 The protocol is a draft, so expect breaking changes in 0.x releases.
 
+## Unreleased
+
+- **Breaking:** `Protected` on an element is now `Secret`, and so is the field that's sent and the word `Format` writes. A terminal that only knows `protected` presents the field as an ordinary one, but its value still isn't sent.
+- **Breaking:** the active descendant is sent as `active_descendant` instead of `active`, and the selection as `selection` instead of `sel`. Your code doesn't change, but a terminal that only knows the old names ignores the new ones.
+
+It follows draft 0.3.22 of the spec.
+
 ## [0.2.0](https://github.com/osc508/go/releases/tag/v0.2.0) - 2026-12-26
 
 - **Breaking:** `ErrDuplicateKey` is gone. Nothing has returned it since 0.1.1.

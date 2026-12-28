@@ -157,7 +157,7 @@ type sharedElement struct {
 	LabelledBy  []string        `json:"labelled_by"`
 	DescribedBy []string        `json:"described_by"`
 	Controls    []string        `json:"controls"`
-	Active      string          `json:"active"`
+	Active      string          `json:"active_descendant"`
 }
 
 // UnmarshalJSON fails on a field that isn't here, so that no example passes
@@ -175,7 +175,7 @@ func (s sharedElement) element() *Element {
 		Key: s.Key, Role: n.Role, Label: n.Label, Description: n.Description, Placeholder: n.Placeholder, Lang: n.Lang,
 		Actions: slices.Clone(n.Actions), CustomActions: n.CustomActions,
 		Selected: n.Selected, Checked: n.Checked, Expanded: n.Expanded, Pressed: n.Pressed,
-		Busy: n.Busy, Disabled: n.Disabled, Required: n.Required, Invalid: n.Invalid, Protected: n.Protected,
+		Busy: n.Busy, Disabled: n.Disabled, Required: n.Required, Invalid: n.Invalid, Secret: n.Secret,
 		Multiline: n.Multiline, Multiselectable: n.Multiselectable, ReadOnly: n.ReadOnly,
 		Num: n.Num, Min: n.Min, Max: n.Max, Step: n.Step,
 		Pos: n.Pos, Size: n.Size, Level: n.Level, Rows: n.Rows, Cols: n.Cols, Row: n.Row, Col: n.Col,

@@ -358,7 +358,7 @@ func TestText(t *testing.T) {
 	if n := wire(&Element{Label: strings.Repeat("é", 1000)}); len(n.Label) > maxText || !utf8.ValidString(n.Label) || !strings.HasSuffix(n.Label, "…") {
 		t.Fatalf("%d", len(n.Label))
 	}
-	secret := wire(&Element{Protected: true, Value: "hunter2", Selection: &Selection{7, 7}})
+	secret := wire(&Element{Secret: true, Value: "hunter2", Selection: &Selection{7, 7}})
 	if secret.Value != nil || secret.Selection != nil {
 		t.Fatal("leaked")
 	}
@@ -697,8 +697,8 @@ func TestFormat(t *testing.T) {
 	if got := Format(list("b", "a", "b")); got != want {
 		t.Fatalf("%s", got)
 	}
-	secret := Format(Tree{Root: &Element{Role: RoleTextbox, Label: "Key", Value: "hunter2", Protected: true}})
-	if secret != `textbox "Key" value="" protected` {
+	secret := Format(Tree{Root: &Element{Role: RoleTextbox, Label: "Key", Value: "hunter2", Secret: true}})
+	if secret != `textbox "Key" value="" secret` {
 		t.Fatalf("%s", secret)
 	}
 }

@@ -46,7 +46,7 @@ type node struct {
 	Disabled        bool `json:"disabled,omitzero"`
 	Required        bool `json:"required,omitzero"`
 	Invalid         bool `json:"invalid,omitzero"`
-	Protected       bool `json:"protected,omitzero"`
+	Secret          bool `json:"secret,omitzero"`
 	Multiline       bool `json:"multiline,omitzero"`
 	Multiselectable bool `json:"multiselectable,omitzero"`
 	ReadOnly        bool `json:"readonly,omitzero"`
@@ -68,8 +68,8 @@ type node struct {
 	LabelledBy  []uint32   `json:"labelled_by,omitempty"`
 	DescribedBy []uint32   `json:"described_by,omitempty"`
 	Controls    []uint32   `json:"controls,omitempty"`
-	Active      uint32     `json:"active,omitzero"`
-	Selection   *Selection `json:"sel,omitzero"`
+	Active      uint32     `json:"active_descendant,omitzero"`
+	Selection   *Selection `json:"selection,omitzero"`
 	Bounds      *Bounds    `json:"bounds,omitzero"`
 }
 
@@ -266,7 +266,7 @@ func wire(e *Element) node {
 		Disabled:        e.Disabled,
 		Required:        e.Required,
 		Invalid:         e.Invalid,
-		Protected:       e.Protected,
+		Secret:          e.Secret,
 		Multiline:       e.Multiline,
 		Multiselectable: e.Multiselectable,
 		ReadOnly:        e.ReadOnly,
@@ -289,7 +289,7 @@ func wire(e *Element) node {
 			n.CustomActions = append(n.CustomActions, CustomAction{a.ID, clean(a.Label, maxText, false)})
 		}
 	}
-	if e.Protected {
+	if e.Secret {
 		return n // never its value, nor how long it is (§12.3)
 	}
 	value := clean(e.Value, maxValue, e.hasLines())
