@@ -21,7 +21,7 @@ go get github.com/osc508/go
 
 The protocol is a draft, so expect breaking changes in 0.x releases.
 
-The [API documentation](https://osc508.github.io/go/) covers every type.
+The [API documentation](https://osc508.github.io/libraries/go/latest/) covers every type.
 
 ```go
 import osc508 "github.com/osc508/go"
