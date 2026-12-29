@@ -63,7 +63,7 @@ func describe(e event, lines bool) map[string]any {
 	case eventIdle:
 		return map[string]any{"kind": "idle"}
 	}
-	m := map[string]any{"kind": "action", "node": float64(e.node), "action": string(e.action.Name)}
+	m := map[string]any{"kind": "action", "node": float64(e.node), "action": e.action.Name.String()}
 	switch {
 	case e.action.Name == ActionCustom:
 		m["custom_id"] = float64(e.action.CustomID)

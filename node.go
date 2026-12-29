@@ -80,7 +80,7 @@ type update struct {
 	Root         uint32            `json:"root,omitzero"`
 	Focus        uint32            `json:"focus,omitzero"`
 	Name         string            `json:"name,omitzero"`
-	Presentation Presentation      `json:"presentation,omitzero"`
+	Presentation string            `json:"presentation,omitzero"`
 	Region       json.RawMessage   `json:"region,omitempty"`
 	Nodes        []json.RawMessage `json:"nodes,omitempty"`
 }
@@ -129,9 +129,6 @@ func (c *compiler) compile(tree Tree, maxNodes int) (*compiled, error) {
 		accepts:      map[uint32][]ActionName{},
 		custom:       map[uint32][]int{},
 		lines:        map[uint32]bool{},
-	}
-	if out.presentation == "" {
-		out.presentation = PresentationReplace
 	}
 	if tree.Region != nil {
 		if region := tree.Region.bounded(); region != nil {
@@ -276,11 +273,8 @@ func wire(e *Element) node {
 		Rows: max(e.Rows, 0), Cols: max(e.Cols, 0), Row: index(e.Row), Col: index(e.Col),
 		Live: e.Live, Bounds: e.Bounds.cells(),
 	}
-	if n.Role == "" {
-		n.Role = RoleGeneric
-	}
 	for _, a := range e.Actions {
-		if a != ActionCustom { // CustomActions says that (§9.1)
+		if a != 0 && a != ActionCustom { // CustomActions says that (§9.1)
 			n.Actions = append(n.Actions, a)
 		}
 	}
@@ -411,7 +405,7 @@ func encode(v any) ([]byte, error) {
 func (t *compiled) full(name string, seq uint64) update {
 	u := update{
 		Seq: seq, Full: true, Root: t.root, Focus: t.focus, Name: name,
-		Presentation: t.presentation, Region: t.region,
+		Presentation: t.presentation.String(), Region: t.region,
 	}
 	for _, id := range t.order {
 		u.Nodes = append(u.Nodes, t.nodes[id])
@@ -436,7 +430,7 @@ func (t *compiled) since(old *compiled, seq uint64) (update, bool) {
 		u.Focus, changed = t.focus, true
 	}
 	if t.presentation != old.presentation {
-		u.Presentation, changed = t.presentation, true
+		u.Presentation, changed = t.presentation.String(), true
 	}
 	if !bytes.Equal(t.region, old.region) {
 		u.Region, changed = t.region, true

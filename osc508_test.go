@@ -291,7 +291,7 @@ func TestClear(t *testing.T) {
 
 func TestAnnounce(t *testing.T) {
 	c, f := connected(t, Options{})
-	_ = c.Announce("Copied\n2 files", "")
+	_ = c.Announce("Copied\n2 files", 0)
 	_ = c.Announce("Disk full", PriorityAssertive)
 	want := []string{`{"text":"Copied 2 files","priority":"polite"}`, `{"text":"Disk full","priority":"assertive"}`}
 	if got := f.payloads(t, "announce"); !slices.Equal(got, want) {
@@ -753,4 +753,46 @@ func TestStateNames(t *testing.T) {
 			t.Errorf("%s isn't %s", state, name)
 		}
 	}
+}
+
+// Every constant has a name, and numbers that aren't constants have one that
+// terminals ignore.
+func TestNames(t *testing.T) {
+	for r := RoleGeneric; r <= RoleTooltip; r++ {
+		var back Role
+		if err := back.UnmarshalText([]byte(r.String())); err != nil || back != r {
+			t.Errorf("%d is %q, which is %d (%v)", r, r, back, err)
+		}
+	}
+	for a := ActionClick; a <= ActionSetSelection; a++ {
+		var back ActionName
+		if err := back.UnmarshalText([]byte(a.String())); err != nil || back != a {
+			t.Errorf("%d is %q, which is %d (%v)", a, a, back, err)
+		}
+	}
+	for _, text := range []string{"", "lisbox"} {
+		var r Role
+		if r.UnmarshalText([]byte(text)) == nil {
+			t.Errorf("%q is a role", text)
+		}
+	}
+	if got := Role(200).String(); got != "Role(200)" {
+		t.Error(got)
+	}
+	n := wire(&Element{Actions: []ActionName{0, ActionClick}})
+	if got := string(mustEncode(t, n)); got != `{"id":0,"role":"generic","actions":["click"]}` {
+		t.Error(got)
+	}
+	if got := string(mustEncode(t, wire(&Element{Role: RoleLog, Live: LiveOff}))); !strings.Contains(got, `"live":"off"`) {
+		t.Error(got)
+	}
+}
+
+func mustEncode(t *testing.T, v any) []byte {
+	t.Helper()
+	data, err := encode(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

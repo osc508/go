@@ -6,6 +6,7 @@ The protocol is a draft, so expect breaking changes in 0.x releases.
 
 - **Breaking:** `Protected` on an element is now `Secret`, and so is the field that's sent and the word `Format` writes. A terminal that only knows `protected` presents the field as an ordinary one, but its value still isn't sent.
 - **Breaking:** the active descendant is sent as `active_descendant` instead of `active`, and the selection as `selection` instead of `sel`. Your code doesn't change, but a terminal that only knows the old names ignores the new ones.
+- **Breaking:** `Role`, `ActionName`, `Live`, `Priority` and `Presentation` are numbers instead of strings, so a misspelled one doesn't compile. If you only use the constants, your code doesn't change. If you use text, such as `Role: "listbox"`, change it to the constant, such as `RoleListbox`. An element without a role has `RoleGeneric`, so compare with that instead of `""`. `String` gives you the name.
 
 It follows draft 0.3.22 of the spec.
 

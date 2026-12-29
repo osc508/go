@@ -153,8 +153,8 @@ func (s sequence) event() (event, bool) {
 		return event{kind: eventDemand, resync: len(p) > 1 && p[1] == 1}, true
 	case p[0] == 3:
 		return event{kind: eventIdle}, true
-	case p[0] == 4 && len(p) >= 4 && p[1] <= 0xffff && p[2] <= 0xffff && p[3] >= 1 && p[3] <= len(numericActions):
-		e := event{kind: eventAction, node: uint32(p[1])<<16 | uint32(p[2]), action: Action{Name: numericActions[p[3]-1]}}
+	case p[0] == 4 && len(p) >= 4 && p[1] <= 0xffff && p[2] <= 0xffff && p[3] >= 1 && p[3] <= int(ActionCustom):
+		e := event{kind: eventAction, node: uint32(p[1])<<16 | uint32(p[2]), action: Action{Name: ActionName(p[3])}}
 		if e.node == 0 {
 			return event{}, false
 		}
@@ -207,7 +207,11 @@ func (s sequence) textAction() (event, bool) {
 	if err != nil || !utf8.Valid(raw) || halfSurrogate(raw) || json.Unmarshal(raw, &data) != nil {
 		return event{}, false
 	}
-	action, ok := data.action(ActionName(do))
+	name, err := named[ActionName](actionNames[:], do, "ActionName")
+	if err != nil {
+		return event{}, false
+	}
+	action, ok := data.action(name)
 	return event{kind: eventAction, node: uint32(id), action: action}, ok
 }
 

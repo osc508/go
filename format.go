@@ -22,7 +22,7 @@ func Format(tree Tree) string {
 			return
 		}
 		n := wire(e)
-		parts := []string{string(n.Role)}
+		parts := []string{n.Role.String()}
 		add := func(show bool, format string, args ...any) {
 			if show {
 				parts = append(parts, fmt.Sprintf(format, args...))
@@ -68,7 +68,7 @@ func Format(tree Tree) string {
 		}
 		var actions []string
 		for _, action := range n.Actions {
-			actions = append(actions, string(action))
+			actions = append(actions, action.String())
 		}
 		for _, action := range n.CustomActions {
 			actions = append(actions, action.Label)

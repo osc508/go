@@ -1,72 +1,166 @@
 package osc508
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+)
 
-// Role says what an element is. Roles are ARIA's (§7.6).
-type Role string
+// nameOf is a constant's name in the protocol, from the names of its type.
+func nameOf[T ~uint8](names []string, value T, kind string) string {
+	if int(value) < len(names) {
+		return names[value]
+	}
+	return fmt.Sprintf("%s(%d)", kind, uint8(value))
+}
+
+// named is the constant with a name.
+func named[T ~uint8](names []string, name string, kind string) (T, error) {
+	// A type without a name for its zero value has an empty one there.
+	if i := slices.Index(names, name); i >= 0 && name != "" {
+		return T(i), nil
+	}
+	return 0, fmt.Errorf("osc508: %q isn't a %s", name, kind)
+}
+
+// Role says what an element is. Roles are ARIA's (§7.6). The zero value is
+// RoleGeneric.
+type Role uint8
 
 const (
-	RoleGeneric   Role = "generic"
-	RoleGroup     Role = "group"
-	RoleRegion    Role = "region"
-	RoleHeading   Role = "heading"
-	RoleParagraph Role = "paragraph"
-	RoleText      Role = "text"
-	RoleSeparator Role = "separator"
-	RoleToolbar   Role = "toolbar"
-	RoleDocument  Role = "document"
-	RoleLog       Role = "log"
-	RoleStatus    Role = "status"
-	RoleAlert     Role = "alert"
-	RoleTimer     Role = "timer"
-	RoleFigure    Role = "figure"
-	RoleImage     Role = "image"
-	RoleNote      Role = "note"
-	RoleCode      Role = "code"
-	RoleTerminal  Role = "terminal"
+	RoleGeneric Role = iota
+	RoleGroup
+	RoleRegion
+	RoleHeading
+	RoleParagraph
+	RoleText
+	RoleSeparator
+	RoleToolbar
+	RoleDocument
+	RoleLog
+	RoleStatus
+	RoleAlert
+	RoleTimer
+	RoleFigure
+	RoleImage
+	RoleNote
+	RoleCode
+	RoleTerminal
 
-	RoleButton      Role = "button"
-	RoleLink        Role = "link"
-	RoleCheckbox    Role = "checkbox"
-	RoleRadio       Role = "radio"
-	RoleRadioGroup  Role = "radiogroup"
-	RoleSwitch      Role = "switch"
-	RoleTextbox     Role = "textbox"
-	RoleSearchbox   Role = "searchbox"
-	RoleCombobox    Role = "combobox"
-	RoleSlider      Role = "slider"
-	RoleSpinButton  Role = "spinbutton"
-	RoleProgressBar Role = "progressbar"
-	RoleMeter       Role = "meter"
-	RoleScrollbar   Role = "scrollbar"
+	RoleButton
+	RoleLink
+	RoleCheckbox
+	RoleRadio
+	RoleRadioGroup
+	RoleSwitch
+	RoleTextbox
+	RoleSearchbox
+	RoleCombobox
+	RoleSlider
+	RoleSpinButton
+	RoleProgressBar
+	RoleMeter
+	RoleScrollbar
 
-	RoleList             Role = "list"
-	RoleListItem         Role = "listitem"
-	RoleListbox          Role = "listbox"
-	RoleOption           Role = "option"
-	RoleMenu             Role = "menu"
-	RoleMenuBar          Role = "menubar"
-	RoleMenuItem         Role = "menuitem"
-	RoleMenuItemCheckbox Role = "menuitemcheckbox"
-	RoleMenuItemRadio    Role = "menuitemradio"
-	RoleTabList          Role = "tablist"
-	RoleTab              Role = "tab"
-	RoleTabPanel         Role = "tabpanel"
-	RoleTree             Role = "tree"
-	RoleTreeItem         Role = "treeitem"
-	RoleTable            Role = "table"
-	RoleGrid             Role = "grid"
-	RoleRow              Role = "row"
-	RoleRowGroup         Role = "rowgroup"
-	RoleCell             Role = "cell"
-	RoleGridCell         Role = "gridcell"
-	RoleColumnHeader     Role = "columnheader"
-	RoleRowHeader        Role = "rowheader"
+	RoleList
+	RoleListItem
+	RoleListbox
+	RoleOption
+	RoleMenu
+	RoleMenuBar
+	RoleMenuItem
+	RoleMenuItemCheckbox
+	RoleMenuItemRadio
+	RoleTabList
+	RoleTab
+	RoleTabPanel
+	RoleTree
+	RoleTreeItem
+	RoleTable
+	RoleGrid
+	RoleRow
+	RoleRowGroup
+	RoleCell
+	RoleGridCell
+	RoleColumnHeader
+	RoleRowHeader
 
-	RoleDialog      Role = "dialog"
-	RoleAlertDialog Role = "alertdialog"
-	RoleTooltip     Role = "tooltip"
+	RoleDialog
+	RoleAlertDialog
+	RoleTooltip
 )
+
+var roleNames = [...]string{
+	RoleGeneric:          "generic",
+	RoleGroup:            "group",
+	RoleRegion:           "region",
+	RoleHeading:          "heading",
+	RoleParagraph:        "paragraph",
+	RoleText:             "text",
+	RoleSeparator:        "separator",
+	RoleToolbar:          "toolbar",
+	RoleDocument:         "document",
+	RoleLog:              "log",
+	RoleStatus:           "status",
+	RoleAlert:            "alert",
+	RoleTimer:            "timer",
+	RoleFigure:           "figure",
+	RoleImage:            "image",
+	RoleNote:             "note",
+	RoleCode:             "code",
+	RoleTerminal:         "terminal",
+	RoleButton:           "button",
+	RoleLink:             "link",
+	RoleCheckbox:         "checkbox",
+	RoleRadio:            "radio",
+	RoleRadioGroup:       "radiogroup",
+	RoleSwitch:           "switch",
+	RoleTextbox:          "textbox",
+	RoleSearchbox:        "searchbox",
+	RoleCombobox:         "combobox",
+	RoleSlider:           "slider",
+	RoleSpinButton:       "spinbutton",
+	RoleProgressBar:      "progressbar",
+	RoleMeter:            "meter",
+	RoleScrollbar:        "scrollbar",
+	RoleList:             "list",
+	RoleListItem:         "listitem",
+	RoleListbox:          "listbox",
+	RoleOption:           "option",
+	RoleMenu:             "menu",
+	RoleMenuBar:          "menubar",
+	RoleMenuItem:         "menuitem",
+	RoleMenuItemCheckbox: "menuitemcheckbox",
+	RoleMenuItemRadio:    "menuitemradio",
+	RoleTabList:          "tablist",
+	RoleTab:              "tab",
+	RoleTabPanel:         "tabpanel",
+	RoleTree:             "tree",
+	RoleTreeItem:         "treeitem",
+	RoleTable:            "table",
+	RoleGrid:             "grid",
+	RoleRow:              "row",
+	RoleRowGroup:         "rowgroup",
+	RoleCell:             "cell",
+	RoleGridCell:         "gridcell",
+	RoleColumnHeader:     "columnheader",
+	RoleRowHeader:        "rowheader",
+	RoleDialog:           "dialog",
+	RoleAlertDialog:      "alertdialog",
+	RoleTooltip:          "tooltip",
+}
+
+// String is the role's name in the protocol.
+func (r Role) String() string { return nameOf(roleNames[:], r, "Role") }
+
+// MarshalText writes the role's name in the protocol.
+func (r Role) MarshalText() ([]byte, error) { return []byte(r.String()), nil }
+
+// UnmarshalText reads what MarshalText writes.
+func (r *Role) UnmarshalText(text []byte) (err error) {
+	*r, err = named[Role](roleNames[:], string(text), "Role")
+	return err
+}
 
 // State is a true or false that can also be left out, which is what the zero
 // value does. "Not selected" and "can't be selected" are different things.
@@ -119,25 +213,61 @@ func (s *State) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Live says how changes to an element are announced (§7.4).
-type Live string
+// Live says how changes to an element are announced (§7.4). The zero value
+// leaves it out.
+type Live uint8
 
 const (
-	LiveOff       Live = "off"
-	LivePolite    Live = "polite"
-	LiveAssertive Live = "assertive"
+	LiveOff Live = iota + 1
+	LivePolite
+	LiveAssertive
 )
 
+var liveNames = [...]string{
+	LiveOff:       "off",
+	LivePolite:    "polite",
+	LiveAssertive: "assertive",
+}
+
+// String is the setting's name in the protocol.
+func (l Live) String() string { return nameOf(liveNames[:], l, "Live") }
+
+// MarshalText writes the setting's name in the protocol.
+func (l Live) MarshalText() ([]byte, error) { return []byte(l.String()), nil }
+
+// UnmarshalText reads what MarshalText writes.
+func (l *Live) UnmarshalText(text []byte) (err error) {
+	*l, err = named[Live](liveNames[:], string(text), "Live")
+	return err
+}
+
 // Priority says how soon an announcement is spoken.
-type Priority string
+type Priority uint8
 
 const (
 	// PriorityPolite waits until the screen reader has finished speaking. The
 	// default.
-	PriorityPolite Priority = "polite"
+	PriorityPolite Priority = iota
 	// PriorityAssertive interrupts.
-	PriorityAssertive Priority = "assertive"
+	PriorityAssertive
 )
+
+var priorityNames = [...]string{
+	PriorityPolite:    "polite",
+	PriorityAssertive: "assertive",
+}
+
+// String is the priority's name in the protocol.
+func (p Priority) String() string { return nameOf(priorityNames[:], p, "Priority") }
+
+// MarshalText writes the priority's name in the protocol.
+func (p Priority) MarshalText() ([]byte, error) { return []byte(p.String()), nil }
+
+// UnmarshalText reads what MarshalText writes.
+func (p *Priority) UnmarshalText(text []byte) (err error) {
+	*p, err = named[Priority](priorityNames[:], string(text), "Priority")
+	return err
+}
 
 // CustomAction is an action of the program's own (§9.2). ID is 1 to 65535.
 type CustomAction struct {
@@ -251,14 +381,31 @@ type Region struct {
 }
 
 // Presentation says what the tree does to the terminal's text (§11.3).
-type Presentation string
+type Presentation uint8
 
 const (
 	// PresentationReplace makes the tree stand in for the cells. The default.
-	PresentationReplace Presentation = "replace"
+	PresentationReplace Presentation = iota
 	// PresentationSupplement adds the tree to the cells.
-	PresentationSupplement Presentation = "supplement"
+	PresentationSupplement
 )
+
+var presentationNames = [...]string{
+	PresentationReplace:    "replace",
+	PresentationSupplement: "supplement",
+}
+
+// String is the presentation's name in the protocol.
+func (p Presentation) String() string { return nameOf(presentationNames[:], p, "Presentation") }
+
+// MarshalText writes the presentation's name in the protocol.
+func (p Presentation) MarshalText() ([]byte, error) { return []byte(p.String()), nil }
+
+// UnmarshalText reads what MarshalText writes.
+func (p *Presentation) UnmarshalText(text []byte) (err error) {
+	*p, err = named[Presentation](presentationNames[:], string(text), "Presentation")
+	return err
+}
 
 // Tree is a program's whole interface, as it is on screen now.
 type Tree struct {
@@ -271,30 +418,55 @@ type Tree struct {
 	Region *Region
 }
 
-// ActionName is one of the standard actions (§9.1).
-type ActionName string
+// ActionName is one of the standard actions (§9.1). The zero value isn't one.
+type ActionName uint8
 
+// The first twelve are in the order of the numbers that terminals send for them,
+// from 1.
 const (
-	ActionClick           ActionName = "click"
-	ActionFocus           ActionName = "focus"
-	ActionExpand          ActionName = "expand"
-	ActionCollapse        ActionName = "collapse"
-	ActionIncrement       ActionName = "increment"
-	ActionDecrement       ActionName = "decrement"
-	ActionScrollIntoView  ActionName = "scroll_into_view"
-	ActionScrollUp        ActionName = "scroll_up"
-	ActionScrollDown      ActionName = "scroll_down"
-	ActionShowContextMenu ActionName = "show_context_menu"
-	ActionDismiss         ActionName = "dismiss"
-	ActionCustom          ActionName = "custom"
-	ActionSetValue        ActionName = "set_value"
-	ActionSetSelection    ActionName = "set_selection"
+	ActionClick ActionName = iota + 1
+	ActionFocus
+	ActionExpand
+	ActionCollapse
+	ActionIncrement
+	ActionDecrement
+	ActionScrollIntoView
+	ActionScrollUp
+	ActionScrollDown
+	ActionShowContextMenu
+	ActionDismiss
+	ActionCustom
+	ActionSetValue
+	ActionSetSelection
 )
 
-// numericActions are the actions terminals send as numbers, from 1 (§9.1).
-var numericActions = [...]ActionName{
-	ActionClick, ActionFocus, ActionExpand, ActionCollapse, ActionIncrement, ActionDecrement,
-	ActionScrollIntoView, ActionScrollUp, ActionScrollDown, ActionShowContextMenu, ActionDismiss, ActionCustom,
+var actionNames = [...]string{
+	ActionClick:           "click",
+	ActionFocus:           "focus",
+	ActionExpand:          "expand",
+	ActionCollapse:        "collapse",
+	ActionIncrement:       "increment",
+	ActionDecrement:       "decrement",
+	ActionScrollIntoView:  "scroll_into_view",
+	ActionScrollUp:        "scroll_up",
+	ActionScrollDown:      "scroll_down",
+	ActionShowContextMenu: "show_context_menu",
+	ActionDismiss:         "dismiss",
+	ActionCustom:          "custom",
+	ActionSetValue:        "set_value",
+	ActionSetSelection:    "set_selection",
+}
+
+// String is the action's name in the protocol.
+func (a ActionName) String() string { return nameOf(actionNames[:], a, "ActionName") }
+
+// MarshalText writes the action's name in the protocol.
+func (a ActionName) MarshalText() ([]byte, error) { return []byte(a.String()), nil }
+
+// UnmarshalText reads what MarshalText writes.
+func (a *ActionName) UnmarshalText(text []byte) (err error) {
+	*a, err = named[ActionName](actionNames[:], string(text), "ActionName")
+	return err
 }
 
 // Action is something a consumer asked the program to do.
