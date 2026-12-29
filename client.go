@@ -278,7 +278,7 @@ func (c *Client) Clear() error {
 	if !c.wanted.Load() || !c.shown {
 		return nil
 	}
-	if _, err := io.WriteString(c.out, clearTree); err != nil {
+	if _, err := io.WriteString(c.out, clearTree(c.limits.key)); err != nil {
 		return err
 	}
 	c.sent = nil
@@ -313,7 +313,7 @@ func (c *Client) Announce(text string, priority Priority) error {
 // program here, as it does when the program draws.
 func (c *Client) send(params string, payload []byte) error {
 	c.group = (c.group + 1) & 0x7fffffff
-	_, err := c.out.Write(sequences(params, payload, c.group, c.limits.chunk))
+	_, err := c.out.Write(sequences(params, payload, c.group, c.limits))
 	return err
 }
 

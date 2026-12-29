@@ -21,8 +21,20 @@ const query = "\x1b[?2508$p"
 // before it means no (§6.1), and its answer to this one comes last (§6.6).
 const fence = "\x1b[c"
 
-// clearTree says that there's no tree right now (§4).
-const clearTree = "\x1b]508;t=clear\x1b\\"
+// clearTree says that there's no tree right now (§4). key is the session's, or
+// empty.
+func clearTree(key string) string {
+	return "\x1b]508;" + withKey("t=clear", key) + "\x1b\\"
+}
+
+// withKey adds the session key to a sequence's parameters, if there is one
+// (§6.2).
+func withKey(params, key string) string {
+	if key == "" {
+		return params
+	}
+	return params + ":k=" + key
+}
 
 // disable ends a session.
 const disable = "\x1b[?2508l"
@@ -40,8 +52,11 @@ func enable(actions, textActions bool) string {
 	return out
 }
 
-// sequences is a message as escape sequences no longer than chunk (§3.3).
-func sequences(params string, data []byte, group, chunk int) []byte {
+// sequences is a message as escape sequences no longer than the terminal takes
+// (§3.3), each with the session key.
+func sequences(params string, data []byte, group int, limits capabilities) []byte {
+	params = withKey(params, limits.key)
+	chunk := limits.chunk
 	payload := base64.RawStdEncoding.EncodeToString(data)
 	var out bytes.Buffer
 	wrap := func(params, payload string) {
@@ -148,7 +163,9 @@ func (s sequence) event() (event, bool) {
 	}
 	switch {
 	case p[0] == 1 && len(p) >= 6:
-		return event{kind: eventCapabilities, capabilities: newCapabilities(p[2], p[3], p[4])}, true
+		c := newCapabilities(p[2], p[3], p[4])
+		c.key = sessionKey(p[6:])
+		return event{kind: eventCapabilities, capabilities: c}, true
 	case p[0] == 2:
 		return event{kind: eventDemand, resync: len(p) > 1 && p[1] == 1}, true
 	case p[0] == 3:

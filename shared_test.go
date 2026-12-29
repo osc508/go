@@ -48,12 +48,16 @@ func TestSharedReplies(t *testing.T) {
 func describe(e event, lines bool) map[string]any {
 	switch e.kind {
 	case eventCapabilities:
-		return map[string]any{
+		found := map[string]any{
 			"kind":    "capabilities",
 			"chunk":   float64(e.capabilities.chunk),
 			"message": float64(e.capabilities.message),
 			"nodes":   float64(e.capabilities.nodes),
 		}
+		if e.capabilities.key != "" {
+			found["key"] = e.capabilities.key
+		}
+		return found
 	case eventDemand:
 		reason := 0.0
 		if e.resync {

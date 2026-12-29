@@ -93,6 +93,8 @@
 // says.
 package osc508
 
+import "fmt"
+
 // Limits that hold whatever the terminal advertises (§13).
 const (
 	maxDepth         = 64
@@ -112,6 +114,10 @@ type capabilities struct {
 	message int
 	// nodes is the most nodes in a tree.
 	nodes int
+	// key is what the terminal wants back in every sequence, as k=, to tell the
+	// program from text that is only printed (§6.2). Never log it. Terminals from
+	// before draft 0.3.25 have none, and then it's empty.
+	key string
 }
 
 // minimumCapabilities is what every terminal has to accept.
@@ -125,4 +131,18 @@ func newCapabilities(chunkKiB, messageKiB, nodes int) capabilities {
 	c.message = max(c.message, messageKiB*1024)
 	c.nodes = max(c.nodes, nodes)
 	return c
+}
+
+// sessionKey is the key at the start of the numbers p, or "" if part of it is
+// missing or out of range (§6.2).
+func sessionKey(p []int) string {
+	if len(p) < 3 {
+		return ""
+	}
+	for _, n := range p[:3] {
+		if n < 1 || n > 0xffff {
+			return ""
+		}
+	}
+	return fmt.Sprintf("%d.%d.%d", p[0], p[1], p[2])
 }

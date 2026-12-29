@@ -468,8 +468,8 @@ func TestStates(t *testing.T) {
 
 func TestChunks(t *testing.T) {
 	payload := []byte(`{"seq":1,"pad":"` + strings.Repeat("x", 20000) + `"}`)
-	out := sequences("t=update:f=1", payload, 7, 4096)
-	re := regexp.MustCompile(`^t=update:f=1:i=7:n=(\d+)(:m=1)?$`)
+	out := sequences("t=update:f=1", payload, 7, capabilities{chunk: 4096, key: "12345.54321.33333"})
+	re := regexp.MustCompile(`^t=update:f=1:k=12345\.54321\.33333:i=7:n=(\d+)(:m=1)?$`)
 	var joined string
 	parts := bytes.SplitAfter(out, []byte("\x1b\\"))
 	parts = parts[:len(parts)-1]
@@ -486,6 +486,55 @@ func TestChunks(t *testing.T) {
 	}
 	if back, err := base64.RawStdEncoding.DecodeString(joined); err != nil || !bytes.Equal(back, payload) {
 		t.Fatal("didn't survive", err)
+	}
+}
+
+func TestSessionKey(t *testing.T) {
+	out := &screen{}
+	c := New(out, Options{Name: "x", SkipDrain: true})
+	c.Start()
+	c.Feed([]byte(yes + "\x1b[?508;1;1;4;1024;10000;7;12345;54321;33333y" + demand))
+	out.take()
+	tree := func(label string) Tree {
+		return Tree{Root: &Element{Key: "root", Children: []*Element{{Key: "a", Role: RoleButton, Label: label}, {Key: "b"}, {Key: "c"}}}}
+	}
+	publish(t, c, tree("a"))
+	publish(t, c, tree("b"))
+	if err := c.Announce("hi", PriorityPolite); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	// The terminal starts a session over if the mode is set again.
+	c.Feed([]byte("\x1b[?508;1;1;4;1024;10000;7;1;2;3y" + demand))
+	long := tree("a")
+	for i := range 20 {
+		long.Root.Children = append(long.Root.Children, &Element{Key: strconv.Itoa(i), Label: strings.Repeat("x", 500)})
+	}
+	publish(t, c, long)
+	written := out.take()
+	for _, start := range []string{
+		"t=update:f=1:k=12345.54321.33333;", "t=update:k=12345.54321.33333;", "t=announce:k=12345.54321.33333;",
+		"t=clear:k=12345.54321.33333\x1b\\", "t=update:f=1:k=1.2.3:i=",
+	} {
+		if !strings.Contains(written, start) {
+			t.Errorf("no %q", start)
+		}
+	}
+	for _, s := range strings.SplitAfter(written, "\x1b\\") {
+		if s != "" && !strings.Contains(s, ":k=") || len(s) > 4096 {
+			t.Errorf("%d bytes: %.60q", len(s), s)
+		}
+	}
+	// The next session has its own.
+	c.Suspend()
+	c.Resume()
+	c.Feed([]byte(demand))
+	out.take()
+	publish(t, c, tree("a"))
+	if s := out.take(); !strings.Contains(s, "t=update:f=1;") {
+		t.Errorf("%.60q", s)
 	}
 }
 
@@ -530,7 +579,7 @@ func TestFeed(t *testing.T) {
 		if s := out.take(); s != query+fence+"\x1b[?2508h\x1b[?2509h\x1b[?2510h" {
 			t.Fatalf("%q", s)
 		}
-		if demands != 1 || c.limits != (capabilities{8192, 1 << 20, 10000}) {
+		if demands != 1 || c.limits != (capabilities{chunk: 8192, message: 1 << 20, nodes: 10000}) {
 			t.Fatalf("%d demands, %+v", demands, c.limits)
 		}
 		publish(t, c, tree)
