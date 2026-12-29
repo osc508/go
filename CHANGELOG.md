@@ -23,7 +23,7 @@ It follows [draft 0.3.22 of the spec](https://osc508.github.io/specification/0.3
 - A region of more than 65535 rows isn't sent, because terminals ignore it.
 - The error messages have the same wording as the other libraries.
 
-It follows [draft 0.3.19 of the spec](https://osc508.github.io/spec/).
+It follows [draft 0.3.19 of the spec](https://osc508.github.io/specification/0.3.19/).
 
 ## [0.1.3](https://github.com/osc508/go/releases/tag/v0.1.3) - 2026-12-23
 
@@ -35,7 +35,7 @@ It follows [draft 0.3.19 of the spec](https://osc508.github.io/spec/).
 - A request for a tree with an empty reason is no longer ignored.
 - Actions for ids that no element can have are ignored.
 
-It follows [draft 0.3.18 of the spec](https://osc508.github.io/spec/).
+It follows [draft 0.3.18 of the spec](https://osc508.github.io/specification/0.3.18/).
 
 ## [0.1.2](https://github.com/osc508/go/releases/tag/v0.1.2) - 2026-12-22
 
@@ -51,8 +51,8 @@ It follows [draft 0.3.18 of the spec](https://osc508.github.io/spec/).
 - Empty text fields now say that they're empty.
 - Text that a screen reader or agent puts in a field no longer has control characters in it. Line breaks and tabs stay if the field is multiline.
 
-It follows [draft 0.3.13 of the spec](https://osc508.github.io/spec/).
+It follows [draft 0.3.13 of the spec](https://osc508.github.io/specification/0.3.13/).
 
 ## [0.1.0](https://github.com/osc508/go/releases/tag/v0.1.0) - 2026-12-22
 
-The first release. It follows [draft 0.3.12 of the spec](https://osc508.github.io/spec/).
+The first release. It follows [draft 0.3.12 of the spec](https://osc508.github.io/specification/0.3.12/).
