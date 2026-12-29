@@ -371,6 +371,14 @@ func TestText(t *testing.T) {
 	if n := wire(&Element{Role: RoleCombobox, Selection: &Selection{}}); n.Value == nil || *n.Value != "" {
 		t.Fatal("an empty combobox with a caret has no value")
 	}
+	if n := wire(&Element{Role: RoleStatus}); n.Value == nil || *n.Value != "" {
+		t.Fatal("an empty status has no value")
+	}
+	for _, e := range []*Element{{Role: RoleStatus, Label: "3 results"}, {Role: RoleStatus, Children: []*Element{{}}}} {
+		if n := wire(e); n.Value != nil {
+			t.Fatal("a status with its text elsewhere has a value")
+		}
+	}
 	if n := wire(&Element{Role: RoleButton}); n.Value != nil {
 		t.Fatal("a button has a value")
 	}
@@ -749,6 +757,9 @@ func TestFormat(t *testing.T) {
 	secret := Format(Tree{Root: &Element{Role: RoleTextbox, Label: "Key", Value: "hunter2", Secret: true}})
 	if secret != `textbox "Key" value="" secret` {
 		t.Fatalf("%s", secret)
+	}
+	if status := Format(Tree{Root: &Element{Role: RoleStatus}}); status != `status value=""` {
+		t.Fatalf("%s", status)
 	}
 }
 

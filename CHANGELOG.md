@@ -2,6 +2,10 @@
 
 The protocol is a draft, so expect breaking changes in 0.x releases.
 
+## 0.4.1 - not released yet
+
+- An empty `RoleStatus` without a label or children now sends an empty value, as the other libraries do. Tests that compare `Format`'s output may need updating.
+
 ## [0.4.0](https://github.com/osc508/go/releases/tag/v0.4.0) - 2026-12-29
 
 - **Update this together with your terminal.** The terminal now gives each session a key, and ignores sequences that don't repeat it. The library does that for you, and your code doesn't change. Programs built with earlier versions are read as plain text in terminals that follow this draft, and this version still works in terminals from before it.

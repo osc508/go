@@ -320,9 +320,10 @@ type Element struct {
 	Role  Role
 	Label string
 	// Value is the element's text. An empty one is sent only for a textbox, a
-	// searchbox, and an element with a Selection or with ActionSetValue and no
-	// Num. A combobox that the user types in needs one of those, or the terminal
-	// takes it for one that only opens a menu.
+	// searchbox, a status without a Label or Children, and an element with a
+	// Selection or with ActionSetValue and no Num. A combobox that the user types
+	// in needs one of those last two, or the terminal takes it for one that only
+	// opens a menu.
 	Value       string
 	Description string
 	Placeholder string

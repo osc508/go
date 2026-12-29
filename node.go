@@ -287,7 +287,7 @@ func wire(e *Element) node {
 		return n // never its value, nor how long it is (§12.3)
 	}
 	value := clean(e.Value, maxValue, e.hasLines())
-	if value != "" || e.isField() {
+	if value != "" || e.sendsEmpty() {
 		n.Value = &value
 	}
 	if e.Selection != nil {
@@ -303,13 +303,18 @@ func (e *Element) hasLines() bool {
 	return e.Multiline || e.Role == RoleDocument || e.Role == RoleCode || e.Role == RoleLog
 }
 
-// isField reports whether an empty value means that a field is empty, rather
-// than that the element has no value. A combobox needs a caret or set_value to
-// count, because one that only opens a menu isn't a text field (§7.10).
-func (e *Element) isField() bool {
+// sendsEmpty reports whether an empty value means that a field or a status is
+// empty, rather than that the element has no value. A combobox needs a caret or
+// set_value to count, because one that only opens a menu isn't a text field
+// (§7.10). A status with a label or children can have its text there instead.
+func (e *Element) sendsEmpty() bool {
 	switch e.Role {
 	case RoleTextbox, RoleSearchbox:
 		return true
+	case RoleStatus:
+		if e.Label == "" && len(e.Children) == 0 {
+			return true
+		}
 	}
 	return e.Selection != nil || slices.Contains(e.Actions, ActionSetValue) && e.Num == nil
 }
