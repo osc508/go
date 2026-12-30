@@ -378,6 +378,9 @@ type Element struct {
 	Disabled bool
 	Required bool
 	Invalid  bool
+	// Hidden elements aren't exposed to what reads the tree, and neither is
+	// anything inside them. Leaving the element out does the same, and sends less.
+	Hidden bool
 	// Secret marks a secret, such as a password. Its value is never sent (§12.3).
 	Secret          bool
 	Multiline       bool
