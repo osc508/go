@@ -289,6 +289,42 @@ type Bounds struct {
 	Col, Row, Cols, Rows int
 }
 
+// Clip is the part of the bounds that's inside to, such as the screen or the
+// pane that the element is in. It's nil if no cell of them is, or if either is
+// nil.
+func (b *Bounds) Clip(to *Bounds) *Bounds {
+	if b == nil || to == nil {
+		return nil
+	}
+	col, row := max(b.Col, to.Col), max(b.Row, to.Row)
+	cols := min(b.Col+b.Cols, to.Col+to.Cols) - col
+	rows := min(b.Row+b.Rows, to.Row+to.Rows) - row
+	if cols <= 0 || rows <= 0 {
+		return nil
+	}
+	return &Bounds{Col: col, Row: row, Cols: cols, Rows: rows}
+}
+
+// Union is the smallest rectangle around both, such as for a label and the field
+// next to it. One that's nil or has no cells doesn't count, and without any
+// other it's nil.
+func (b *Bounds) Union(other *Bounds) *Bounds {
+	// Clipping to itself copies it, or gives nil if it's empty.
+	b, other = b.Clip(b), other.Clip(other)
+	if b == nil {
+		return other
+	}
+	if other == nil {
+		return b
+	}
+	col, row := min(b.Col, other.Col), min(b.Row, other.Row)
+	return &Bounds{
+		Col: col, Row: row,
+		Cols: max(b.Col+b.Cols, other.Col+other.Cols) - col,
+		Rows: max(b.Row+b.Rows, other.Row+other.Rows) - row,
+	}
+}
+
 // MarshalJSON writes [col, row, cols, rows].
 func (b Bounds) MarshalJSON() ([]byte, error) {
 	return json.Marshal([4]int{b.Col, b.Row, b.Cols, b.Rows})

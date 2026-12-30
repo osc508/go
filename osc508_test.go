@@ -856,3 +856,47 @@ func mustEncode(t *testing.T, v any) []byte {
 	}
 	return data
 }
+
+func TestBoundsClip(t *testing.T) {
+	pane := &Bounds{10, 5, 20, 10}
+	for _, test := range []struct{ from, want *Bounds }{
+		{&Bounds{12, 6, 3, 1}, &Bounds{12, 6, 3, 1}},
+		{&Bounds{-5, -5, 80, 24}, pane},
+		{&Bounds{5, 14, 10, 4}, &Bounds{10, 14, 5, 1}},
+		{&Bounds{25, 3, 10, 4}, &Bounds{25, 5, 5, 2}},
+		{&Bounds{30, 5, 5, 1}, nil},
+		{&Bounds{10, 0, 5, 5}, nil},
+		{&Bounds{12, 6, 0, 1}, nil},
+		{&Bounds{12, 6, 3, -1}, nil},
+		{nil, nil},
+	} {
+		if got := test.from.Clip(pane); !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%v.Clip(%v) = %v, want %v", test.from, pane, got, test.want)
+		}
+		if got := pane.Clip(test.from); !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%v.Clip(%v) = %v, want %v", pane, test.from, got, test.want)
+		}
+	}
+}
+
+func TestBoundsUnion(t *testing.T) {
+	label := &Bounds{2, 3, 6, 1}
+	for _, test := range []struct{ other, want *Bounds }{
+		{&Bounds{10, 3, 20, 1}, &Bounds{2, 3, 28, 1}},
+		{&Bounds{-1, 5, 4, 2}, &Bounds{-1, 3, 9, 4}},
+		{&Bounds{3, 3, 1, 1}, label},
+		{&Bounds{50, 50, 0, 1}, label},
+		{nil, label},
+	} {
+		if got := label.Union(test.other); !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%v.Union(%v) = %v, want %v", label, test.other, got, test.want)
+		}
+		if got := test.other.Union(label); !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%v.Union(%v) = %v, want %v", test.other, label, got, test.want)
+		}
+	}
+	var none *Bounds
+	if got := none.Union(&Bounds{1, 1, 0, 0}); got != nil {
+		t.Errorf("the union of nothing = %v, want nil", got)
+	}
+}
