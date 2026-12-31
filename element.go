@@ -524,3 +524,43 @@ type Action struct {
 	// Selection is set for ActionSetSelection.
 	Selection Selection
 }
+
+// ConnectList connects a text field to the list that it filters (§7.10), and
+// gives the key to use as the tree's Focus.
+//
+// The list is nil while it isn't showing. current is the key of the item that
+// Enter would choose, or empty. atItem is whether the user went to that item,
+// such as with the arrow keys. It has to be false again as soon as a key edits
+// the text or moves the caret, because screen readers only echo typing while the
+// field has the focus.
+//
+// This sets the field's Controls and ActiveDescendant, and Expanded if it's a
+// combobox. An item that isn't in the list doesn't count. The field and the list
+// need keys.
+func (e *Element) ConnectList(list *Element, current string, atItem bool) string {
+	if e.Role == RoleCombobox {
+		e.Expanded = StateOf(list != nil)
+	}
+	e.Controls, e.ActiveDescendant = nil, ""
+	if list == nil {
+		return e.Key
+	}
+	if list.Key != "" {
+		e.Controls = []string{list.Key}
+	}
+	if current == "" || !list.shows(current) {
+		return e.Key
+	}
+	if atItem {
+		return current
+	}
+	e.ActiveDescendant = current
+	return e.Key
+}
+
+// shows is whether something inside has the key, and isn't hidden.
+func (e *Element) shows(key string) bool {
+	return !e.Hidden && slices.ContainsFunc(e.Children, func(child *Element) bool {
+		return child != nil && !child.Hidden && (child.Key == key || child.shows(key))
+	})
+}

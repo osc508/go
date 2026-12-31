@@ -900,3 +900,37 @@ func TestBoundsUnion(t *testing.T) {
 		t.Errorf("the union of nothing = %v, want nil", got)
 	}
 }
+
+func TestConnectList(t *testing.T) {
+	list := &Element{Key: "list", Role: RoleListbox, Children: []*Element{
+		{Key: "a", Role: RoleOption},
+		{Key: "more", Role: RoleGroup, Children: []*Element{{Key: "b", Role: RoleOption}}},
+		{Key: "c", Role: RoleOption, Hidden: true},
+	}}
+	for _, test := range []struct {
+		list          *Element
+		current       string
+		atItem        bool
+		focus, active string
+	}{
+		{list, "a", false, "field", "a"},
+		{list, "a", true, "a", ""},
+		{list, "b", true, "b", ""},
+		{list, "c", true, "field", ""},
+		{list, "gone", true, "field", ""},
+		{list, "", true, "field", ""},
+		{nil, "a", true, "field", ""},
+	} {
+		field := &Element{Key: "field", Role: RoleCombobox}
+		if focus := field.ConnectList(test.list, test.current, test.atItem); focus != test.focus || field.ActiveDescendant != test.active {
+			t.Errorf("%+v: focus %q, active %q", test, focus, field.ActiveDescendant)
+		}
+		if field.Expanded != StateOf(test.list != nil) || (len(field.Controls) == 1) != (test.list != nil) {
+			t.Errorf("%+v: expanded %v, controls %v", test, field.Expanded, field.Controls)
+		}
+	}
+	field := &Element{Key: "field", Role: RoleTextbox}
+	if field.ConnectList(list, "a", false); field.Expanded != 0 {
+		t.Errorf("a textbox got expanded %v", field.Expanded)
+	}
+}
