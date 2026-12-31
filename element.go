@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"unicode/utf8"
 )
 
 // nameOf is a constant's name in the protocol, from the names of its type.
@@ -314,6 +315,34 @@ type CustomAction struct {
 type Selection struct {
 	Anchor int `json:"anchor"`
 	Focus  int `json:"focus"`
+}
+
+// Caret is a caret after a number of code points, with nothing selected.
+func Caret(codePoints int) *Selection {
+	return &Selection{Anchor: codePoints, Focus: codePoints}
+}
+
+// SelectionFromBytes converts indexes into value, the element's text, to a
+// selection. They're the same for a caret.
+func SelectionFromBytes(value string, anchor, focus int) *Selection {
+	count := func(index int) int {
+		return utf8.RuneCountInString(value[:min(max(index, 0), len(value))])
+	}
+	return &Selection{Anchor: count(anchor), Focus: count(focus)}
+}
+
+// Bytes converts a selection to indexes into value, the element's text.
+func (s Selection) Bytes(value string) (anchor, focus int) {
+	index := func(codePoints int) int {
+		for at := range value {
+			if codePoints <= 0 {
+				return at
+			}
+			codePoints--
+		}
+		return len(value)
+	}
+	return index(s.Anchor), index(s.Focus)
 }
 
 // Bounds is a rectangle of cells, relative to the program's region: the whole
