@@ -170,7 +170,10 @@ const (
 	Unset State = iota
 	False
 	True
-	// Mixed is for Checked only.
+	// Mixed is for Checked only. It is only for a `checkbox` or
+	// `menuitemcheckbox` that stands for several others, when only some of them
+	// are checked (§7.3). Terminals take it for false on a `radio`,
+	// `menuitemradio` or `switch`.
 	Mixed
 )
 
@@ -211,6 +214,37 @@ func (s *State) UnmarshalJSON(data []byte) error {
 	}
 	*s = StateOf(b)
 	return nil
+}
+
+// Popup is what an element opens (§7.3). The zero value leaves it out.
+type Popup uint8
+
+const (
+	PopupMenu Popup = iota + 1
+	PopupListbox
+	PopupTree
+	PopupGrid
+	PopupDialog
+)
+
+var popupNames = [...]string{
+	PopupMenu:    "menu",
+	PopupListbox: "listbox",
+	PopupTree:    "tree",
+	PopupGrid:    "grid",
+	PopupDialog:  "dialog",
+}
+
+// String is the popup's name in the protocol.
+func (p Popup) String() string { return nameOf(popupNames[:], p, "Popup") }
+
+// MarshalText writes the popup's name in the protocol.
+func (p Popup) MarshalText() ([]byte, error) { return []byte(p.String()), nil }
+
+// UnmarshalText reads what MarshalText writes.
+func (p *Popup) UnmarshalText(text []byte) (err error) {
+	*p, err = named[Popup](popupNames[:], string(text), "Popup")
+	return err
 }
 
 // Live says how changes to an element are announced (§7.4). The zero value
@@ -374,8 +408,24 @@ type Element struct {
 	Expanded State
 	Pressed  State
 
-	Busy     bool
+	// HasPopup is what the element opens, such as a menu for a button that opens
+	// one. Expanded says whether that's open now.
+	HasPopup Popup
+
+	Busy bool
+	// Disabled says that the element can't be used now. Only for a `button`,
+	// `link`, `checkbox`, `switch`, `radio`, `radiogroup`, `textbox`,
+	// `searchbox`, `combobox`, `listbox`, `option`, `slider`, `spinbutton`,
+	// `scrollbar`, `menu`, `menubar`, `menuitem`, `menuitemcheckbox`,
+	// `menuitemradio`, `tablist`, `tab`, `tree`, `treeitem`, `grid`, `row`,
+	// `gridcell`, `columnheader`, `rowheader`, `group`, `toolbar`, or a
+	// `separator` that can have the focus (§7.3).
 	Disabled bool
+	// Required says that the element has to be filled in. Only for a `checkbox`,
+	// `switch`, `radiogroup`, `textbox`, `searchbox`, `combobox`, `listbox`,
+	// `tree`, `spinbutton`, `gridcell`, `columnheader` or `rowheader` (§7.3). A
+	// choice between radio buttons is required as a whole, so set it on the
+	// `radiogroup` and not on each `radio`.
 	Required bool
 	Invalid  bool
 	// Hidden elements aren't exposed to what reads the tree, and neither is

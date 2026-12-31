@@ -41,6 +41,7 @@ type node struct {
 	Checked  State `json:"checked,omitzero"`
 	Expanded State `json:"expanded,omitzero"`
 	Pressed  State `json:"pressed,omitzero"`
+	HasPopup Popup `json:"has_popup,omitzero"`
 
 	Busy            bool `json:"busy,omitzero"`
 	Disabled        bool `json:"disabled,omitzero"`
@@ -259,6 +260,7 @@ func wire(e *Element) node {
 		Checked:     e.Checked,
 		Expanded:    e.Expanded,
 		Pressed:     e.Pressed,
+		HasPopup:    e.HasPopup,
 
 		Busy:            e.Busy,
 		Disabled:        e.Disabled,

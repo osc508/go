@@ -746,6 +746,17 @@ func TestDrainWaitsForEveryAnswer(t *testing.T) {
 	}
 }
 
+func TestPopups(t *testing.T) {
+	for popup, name := range map[Popup]string{
+		PopupMenu: "menu", PopupListbox: "listbox", PopupTree: "tree", PopupGrid: "grid", PopupDialog: "dialog",
+	} {
+		tree := Tree{Root: &Element{Role: RoleButton, HasPopup: popup}}
+		if got := Format(tree); got != "button has_popup="+name {
+			t.Error(got)
+		}
+	}
+}
+
 func TestFormat(t *testing.T) {
 	want := `group
   listbox "Files"

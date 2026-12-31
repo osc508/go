@@ -45,6 +45,9 @@ func Format(tree Tree) string {
 		add(n.Pressed != Unset, "pressed=%s", n.Pressed)
 		add(n.Expanded == True, "expanded")
 		add(n.Expanded == False, "collapsed")
+		if n.HasPopup != 0 {
+			add(true, "has_popup=%s", n.HasPopup)
+		}
 		add(n.Busy, "busy")
 		add(n.Disabled, "disabled")
 		add(n.Hidden, "hidden")

@@ -5,6 +5,8 @@ The protocol is a draft, so expect breaking changes in 0.x releases.
 ## 0.4.2 - not released yet
 
 - `Element.ConnectList` connects a text field to the list that it filters, and says where the focus belongs: on the field while the user types, and on an item once they've gone to it. Programs did this by hand before, and it's easy to get wrong.
+- `HasPopup` on an element says that it opens a menu, listbox, tree, grid or dialog, such as `PopupMenu` on a button that opens a menu. Without it, screen readers don't say that there's a menu. `Format` writes it as `has_popup=menu`. It needs a terminal that follows the next draft of the spec, and others ignore it.
+- The documentation says which roles can be required and disabled, and that "mixed" is only for check boxes and menu items that work like them.
 
 ## [0.4.1](https://github.com/osc508/go/releases/tag/v0.4.1) - 2026-12-31
 
