@@ -2,7 +2,7 @@
 
 The protocol is a draft, so expect breaking changes in 0.x releases.
 
-## 0.4.1 - not released yet
+## [0.4.1](https://github.com/osc508/go/releases/tag/v0.4.1) - 2026-12-31
 
 - `Hidden` on an element keeps it, and everything inside it, from screen readers. Leaving the element out does the same and sends less, so use it only where that's hard.
 - `Bounds.Clip` cuts bounds to the screen or a pane, and gives `nil` if nothing of them is left. `Bounds.Union` is the smallest rectangle around two. Programs did this by hand before.
