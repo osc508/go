@@ -50,7 +50,6 @@ func Format(tree Tree) string {
 		}
 		add(n.Busy, "busy")
 		add(n.Disabled, "disabled")
-		add(n.Hidden, "hidden")
 		add(n.Required, "required")
 		add(n.Invalid, "invalid")
 		add(n.Secret, "secret")

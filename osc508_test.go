@@ -916,7 +916,6 @@ func TestConnectList(t *testing.T) {
 	list := &Element{Key: "list", Role: RoleListbox, Children: []*Element{
 		{Key: "a", Role: RoleOption},
 		{Key: "more", Role: RoleGroup, Children: []*Element{{Key: "b", Role: RoleOption}}},
-		{Key: "c", Role: RoleOption, Hidden: true},
 	}}
 	for _, test := range []struct {
 		list          *Element
@@ -927,7 +926,6 @@ func TestConnectList(t *testing.T) {
 		{list, "a", false, "field", "a"},
 		{list, "a", true, "a", ""},
 		{list, "b", true, "b", ""},
-		{list, "c", true, "field", ""},
 		{list, "gone", true, "field", ""},
 		{list, "", true, "field", ""},
 		{nil, "a", true, "field", ""},

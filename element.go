@@ -428,9 +428,6 @@ type Element struct {
 	// `radiogroup` and not on each `radio`.
 	Required bool
 	Invalid  bool
-	// Hidden elements aren't exposed to what reads the tree, and neither is
-	// anything inside them. Leaving the element out does the same, and sends less.
-	Hidden bool
 	// Secret marks a secret, such as a password. Its value is never sent (§12.3).
 	Secret          bool
 	Multiline       bool
@@ -608,9 +605,9 @@ func (e *Element) ConnectList(list *Element, current string, atItem bool) string
 	return e.Key
 }
 
-// shows is whether something inside has the key, and isn't hidden.
+// shows is whether something inside has the key.
 func (e *Element) shows(key string) bool {
-	return !e.Hidden && slices.ContainsFunc(e.Children, func(child *Element) bool {
-		return child != nil && !child.Hidden && (child.Key == key || child.shows(key))
+	return slices.ContainsFunc(e.Children, func(child *Element) bool {
+		return child != nil && (child.Key == key || child.shows(key))
 	})
 }

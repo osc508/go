@@ -45,7 +45,6 @@ type node struct {
 
 	Busy            bool `json:"busy,omitzero"`
 	Disabled        bool `json:"disabled,omitzero"`
-	Hidden          bool `json:"hidden,omitzero"`
 	Required        bool `json:"required,omitzero"`
 	Invalid         bool `json:"invalid,omitzero"`
 	Secret          bool `json:"secret,omitzero"`
@@ -264,7 +263,6 @@ func wire(e *Element) node {
 
 		Busy:            e.Busy,
 		Disabled:        e.Disabled,
-		Hidden:          e.Hidden,
 		Required:        e.Required,
 		Invalid:         e.Invalid,
 		Secret:          e.Secret,
