@@ -248,6 +248,31 @@ func (p *Popup) UnmarshalText(text []byte) (err error) {
 	return err
 }
 
+// Orientation is which way an element runs (§7.3). The zero value leaves it out.
+type Orientation uint8
+
+const (
+	OrientationHorizontal Orientation = iota + 1
+	OrientationVertical
+)
+
+var orientationNames = [...]string{
+	OrientationHorizontal: "horizontal",
+	OrientationVertical:   "vertical",
+}
+
+// String is the orientation's name in the protocol.
+func (o Orientation) String() string { return nameOf(orientationNames[:], o, "Orientation") }
+
+// MarshalText writes the orientation's name in the protocol.
+func (o Orientation) MarshalText() ([]byte, error) { return []byte(o.String()), nil }
+
+// UnmarshalText reads what MarshalText writes.
+func (o *Orientation) UnmarshalText(text []byte) (err error) {
+	*o, err = named[Orientation](orientationNames[:], string(text), "Orientation")
+	return err
+}
+
 // Live says how changes to an element are announced (§7.4). The zero value
 // leaves it out.
 type Live uint8
@@ -440,6 +465,13 @@ type Element struct {
 	// HasPopup is what the element opens, such as a menu for a button that opens
 	// one. Expanded says whether that's open now.
 	HasPopup Popup
+
+	// Orientation is which way the element runs, if that isn't the usual way for
+	// its role. It tells people which arrow keys to press. A `slider`, `tablist`,
+	// `toolbar`, `menubar` and `separator` are usually horizontal. A `scrollbar`,
+	// `listbox`, `menu` and `tree` are usually vertical, and a `radiogroup` has
+	// no usual way. Other roles can't have it (§7.3).
+	Orientation Orientation
 
 	Busy bool
 	// Disabled says that the element can't be used now. Only for a `button`,

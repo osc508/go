@@ -757,6 +757,17 @@ func TestPopups(t *testing.T) {
 	}
 }
 
+func TestOrientations(t *testing.T) {
+	for orientation, name := range map[Orientation]string{
+		OrientationHorizontal: "horizontal", OrientationVertical: "vertical",
+	} {
+		tree := Tree{Root: &Element{Role: RoleRadioGroup, Orientation: orientation}}
+		if got := Format(tree); got != "radiogroup orientation="+name {
+			t.Error(got)
+		}
+	}
+}
+
 func TestFormat(t *testing.T) {
 	want := `group
   listbox "Files"

@@ -48,6 +48,9 @@ func Format(tree Tree) string {
 		if n.HasPopup != 0 {
 			add(true, "has_popup=%s", n.HasPopup)
 		}
+		if n.Orientation != 0 {
+			add(true, "orientation=%s", n.Orientation)
+		}
 		add(n.Busy, "busy")
 		add(n.Disabled, "disabled")
 		add(n.Required, "required")

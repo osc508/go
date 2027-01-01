@@ -43,6 +43,8 @@ type node struct {
 	Pressed  State `json:"pressed,omitzero"`
 	HasPopup Popup `json:"has_popup,omitzero"`
 
+	Orientation Orientation `json:"orientation,omitzero"`
+
 	Busy            bool `json:"busy,omitzero"`
 	Disabled        bool `json:"disabled,omitzero"`
 	Required        bool `json:"required,omitzero"`
@@ -260,6 +262,7 @@ func wire(e *Element) node {
 		Expanded:    e.Expanded,
 		Pressed:     e.Pressed,
 		HasPopup:    e.HasPopup,
+		Orientation: e.Orientation,
 
 		Busy:            e.Busy,
 		Disabled:        e.Disabled,

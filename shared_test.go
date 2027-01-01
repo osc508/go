@@ -178,7 +178,7 @@ func (s sharedElement) element() *Element {
 	e := &Element{
 		Key: s.Key, Role: n.Role, Label: n.Label, Description: n.Description, Placeholder: n.Placeholder, Lang: n.Lang,
 		Actions: slices.Clone(n.Actions), CustomActions: n.CustomActions,
-		Selected: n.Selected, Checked: n.Checked, Expanded: n.Expanded, Pressed: n.Pressed, HasPopup: n.HasPopup,
+		Selected: n.Selected, Checked: n.Checked, Expanded: n.Expanded, Pressed: n.Pressed, HasPopup: n.HasPopup, Orientation: n.Orientation,
 		Busy: n.Busy, Disabled: n.Disabled, Required: n.Required, Invalid: n.Invalid, Secret: n.Secret,
 		Multiline: n.Multiline, Multiselectable: n.Multiselectable, ReadOnly: n.ReadOnly,
 		Num: n.Num, Min: n.Min, Max: n.Max, Step: n.Step,
