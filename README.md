@@ -10,8 +10,8 @@ This library adds OSC 508 support to terminal programs written in Go. After each
 frame, give it an accessibility tree that describes what's on screen. It sends
 the terminal only what changed, sends the whole tree again when the terminal
 asks, and passes user actions, such as clicks, back to the program. It has no
-dependencies, and works with any TUI framework. It follows [draft 0.3.26 of the
-spec](https://osc508.github.io/specification/0.3.26/).
+dependencies, and works with any TUI framework. It follows [draft 0.3.28 of the
+spec](https://osc508.github.io/specification/0.3.28/).
 
 The module is `github.com/osc508/go` and the package is `osc508`:
 
